@@ -123,7 +123,8 @@ export function computeTextMetrics(text: string, lang: Language): TextMetrics {
  * Algorithmic repetition detector: flags repeated sentences/clauses using normalized Jaccard similarity.
  */
 export function detectRepetitions(text: string, lang: Language): SlopIssue[] {
-  const sentences = splitSentences(text, lang);
+  // Cap sentence window on very large documents to keep local analysis <50ms
+  const sentences = splitSentences(text, lang).slice(0, 140);
   if (sentences.length < 2) return [];
 
   const tokenize = (s: string): Set<string> => {

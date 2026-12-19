@@ -104,11 +104,12 @@ export const CleanerModule: React.FC<CleanerModuleProps> = ({
   const fileRef = useRef<HTMLInputElement>(null);
 
   const live = useMemo(() => {
-    const matches = scanSlopRules(text, lang, { customRules, whitelist });
-    const metrics = computeTextMetrics(text, lang);
-    const extra = [...detectRepetitions(text, lang), ...detectStructuralTells(metrics, lang)];
+    const detected = text.trim().length >= 20 ? detectLanguage(text) : null;
+    const scanLang = detected ?? lang;
+    const matches = scanSlopRules(text, scanLang, { customRules, whitelist });
+    const metrics = computeTextMetrics(text, scanLang);
+    const extra = [...detectRepetitions(text, scanLang), ...detectStructuralTells(metrics, scanLang)];
     const { score } = computeSlopScore(matches, extra, metrics);
-    const detected = text.trim().length >= 24 ? detectLanguage(text) : null;
     return { matches, score, words: countWordsSmart(text), detected };
   }, [text, lang, customRules, whitelist]);
 

@@ -20,6 +20,7 @@ import {
   GrammarResult,
 } from '../../core/types';
 import { applyGrammarFixes } from '../../core/localGrammar';
+import { detectLanguage } from '../../core/slopRules';
 import { downloadTextFile, generateGrammarMarkdown } from '../../core/export';
 import { useLanguage } from '../../i18n';
 import { DiffViewer } from '../DiffViewer';
@@ -47,6 +48,7 @@ interface GrammarModuleProps {
   onClear: () => void;
   onSendToHumanizer: (text: string) => void;
   onSendToCleaner: (text: string) => void;
+  onSwitchLanguage: (lang: 'zh' | 'en') => void;
   onNotify: (msg: string, tone?: 'success' | 'warning' | 'info') => void;
 }
 
@@ -70,12 +72,19 @@ export const GrammarModule: React.FC<GrammarModuleProps> = ({
   onClear,
   onSendToHumanizer,
   onSendToCleaner,
+  onSwitchLanguage,
   onNotify,
 }) => {
   const { lang, t } = useLanguage();
   const [tab, setTab] = useState<TabId>('issues');
   const [menuOpen, setMenuOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  const detectedLang = useMemo(
+    () => (text.trim().length >= 20 ? detectLanguage(text) : null),
+    [text]
+  );
+  const showMismatch = detectedLang !== null && detectedLang !== lang;
 
   const counts = useMemo(() => {
     const list = result?.issues ?? [];
@@ -205,6 +214,19 @@ export const GrammarModule: React.FC<GrammarModuleProps> = ({
               )}
             </div>
           </div>
+
+          {showMismatch && detectedLang && (
+            <div className="flex shrink-0 items-center justify-between border-b border-line bg-amber-500/10 px-6 py-1.5 text-[12px] text-amber-800 dark:text-amber-200">
+              <span>{t.common.langMismatch}</span>
+              <button
+                type="button"
+                onClick={() => onSwitchLanguage(detectedLang)}
+                className="font-medium underline underline-offset-2"
+              >
+                {t.common.switchLang}
+              </button>
+            </div>
+          )}
 
           <textarea
             value={text}

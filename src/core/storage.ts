@@ -45,7 +45,8 @@ export function getDefaultSettings(): AppSettings {
   return {
     profiles,
     activeProfileId: profiles[0].id,
-    engineMode: 'auto',
+    // Default to instant zero-error offline engine; switch to Auto/LLM once Ollama or a cloud key is ready
+    engineMode: 'local',
     sessionOnlyKeys: false,
     customRules: [],
     whitelist: [],

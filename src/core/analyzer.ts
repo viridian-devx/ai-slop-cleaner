@@ -1,5 +1,6 @@
 import { Language, LocalMetrics } from './types';
 import { countWordsSmart } from './metrics';
+import { stripProtectedForAnalysis } from './protect';
 
 /**
  * Curated high-frequency AI marker lexicons for heuristic rhythm analysis.
@@ -177,8 +178,8 @@ function computeParagraphSymmetry(text: string): number {
  *
  * NOTE: This score is a transparent writing-rhythm heuristic — NOT a commercial AI detector verdict.
  */
-export function analyzeTextLocal(text: string, lang: Language): LocalMetrics {
-  const trimmed = text.trim();
+export function analyzeTextLocal(rawText: string, lang: Language): LocalMetrics {
+  const trimmed = stripProtectedForAnalysis(rawText).trim();
   const wordCount = countWordsSmart(trimmed);
   const sentences = splitSentencesSafe(trimmed, lang);
 

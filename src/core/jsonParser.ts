@@ -19,7 +19,9 @@ const VALID_GRAMMAR_CATS = new Set<string>(GRAMMAR_CATEGORIES);
 const VALID_GRAMMAR_SEVS = new Set<string>(['error', 'warning', 'style']);
 
 function stripThinkingTags(raw: string): string {
-  return raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  // Handle closed <think>...</think> and leading unclosed <think>... without corrupting JSON content
+  const closedStripped = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  return closedStripped.replace(/^\s*<think>(?:(?!<\/think>)[\s\S])*$/i, '').trim();
 }
 
 function stripCodeFences(raw: string): string {
@@ -93,6 +95,10 @@ function parseJsonObject(rawOutput: string, lang: Language): Record<string, unkn
 }
 
 function toStringArray(value: unknown): string[] {
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return trimmed ? [trimmed] : [];
+  }
   if (!Array.isArray(value)) return [];
   return value.map((v) => (typeof v === 'string' ? v.trim() : String(v ?? '').trim())).filter(Boolean);
 }

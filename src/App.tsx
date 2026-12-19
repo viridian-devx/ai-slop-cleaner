@@ -25,6 +25,7 @@ import {
 import { runLocalCleaner } from './core/localCleaner';
 import { runLocalHumanizer } from './core/localHumanizer';
 import { runLocalGrammar } from './core/localGrammar';
+import { detectLanguage } from './core/slopRules';
 import {
   canUseLlmConfig,
   runCleanerLlm,
@@ -162,7 +163,8 @@ export default function App() {
       }
     }
 
-    finalRes = runLocalCleaner(clText, lang, {
+    const effectiveLang = clText.trim().length >= 20 ? detectLanguage(clText) : lang;
+    finalRes = runLocalCleaner(clText, effectiveLang, {
       mode: clMode,
       customRules: settings.customRules,
       whitelist: settings.whitelist,
@@ -217,7 +219,8 @@ export default function App() {
       }
     }
 
-    finalRes = runLocalHumanizer(hmText, lang, hmStyle, hmIntensity);
+    const effectiveLang = hmText.trim().length >= 20 ? detectLanguage(hmText) : lang;
+    finalRes = runLocalHumanizer(hmText, effectiveLang, hmStyle, hmIntensity);
     setHmResult(finalRes);
     setHmEdited(finalRes.rewritten_text);
     pushHistory({
@@ -269,7 +272,8 @@ export default function App() {
       }
     }
 
-    finalRes = runLocalGrammar(grText, lang, grMode);
+    const effectiveLang = grText.trim().length >= 20 ? detectLanguage(grText) : lang;
+    finalRes = runLocalGrammar(grText, effectiveLang, grMode);
     setGrResult(finalRes);
     setGrEdited(finalRes.corrected_text);
     pushHistory({
@@ -342,7 +346,8 @@ export default function App() {
     if (next.has(issueId)) next.delete(issueId);
     else next.add(issueId);
     setClIgnored(next);
-    const updated = runLocalCleaner(clText, lang, {
+    const effectiveLang = clText.trim().length >= 20 ? detectLanguage(clText) : lang;
+    const updated = runLocalCleaner(clText, effectiveLang, {
       mode: clMode,
       customRules: settings.customRules,
       whitelist: settings.whitelist,
@@ -488,6 +493,7 @@ export default function App() {
             }}
             onSendToHumanizer={sendToHumanizer}
             onSendToCleaner={sendToCleaner}
+            onSwitchLanguage={(next: Language) => setLang(next)}
             onNotify={notify}
           />
         )}

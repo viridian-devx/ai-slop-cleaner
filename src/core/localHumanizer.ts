@@ -1,5 +1,6 @@
 import { Intensity, Language, RewriteResult, RewriteStyle } from './types';
 import { analyzeTextLocal, splitSentencesSafe } from './analyzer';
+import { hasProtectedToken, maskProtectedRegions } from './protect';
 
 interface ReplacementRule {
   pattern: RegExp;
@@ -72,15 +73,18 @@ function capitalizeSentences(text: string): string {
 }
 
 /**
- * Deterministic rhythm variation: splits long balanced sentences on conjunctions/commas
- * so sentence lengths alternate between short and medium instead of staying flat.
+ * Splits overly long uniform clauses safely to raise burstiness.
+ * Skips parenthetical non-restrictive relative clauses ("The servers, which are in Oregon, failed.")
+ * so we never break English grammar!
  */
 function varySentenceRhythm(text: string, lang: Language, intensity: Intensity): string {
   if (intensity === 'light') return text;
   const paragraphs = text.split(/\n{2,}/);
-  let splitCount = 0;
 
   const updated = paragraphs.map((para) => {
+    if (hasProtectedToken(para) && /^\uE000AS_PROT_\d+\uE001$/.test(para.trim())) {
+      return para;
+    }
     const sents = splitSentencesSafe(para, lang);
     const outSents: string[] = [];
 
@@ -88,53 +92,78 @@ function varySentenceRhythm(text: string, lang: Language, intensity: Intensity):
       const s = sents[i];
       const shouldSplit = i % 2 === 1 || intensity === 'deep';
 
-      if (lang === 'zh' && shouldSplit && s.length >= 36) {
+      if (lang === 'zh' && shouldSplit && s.length >= 36 && !hasProtectedToken(s)) {
         const splitAt = s.search(/[，,](?:但|不过|而且|同时|所以|因此|这)/);
         if (splitAt > 10 && splitAt < s.length - 8) {
           const left = s.slice(0, splitAt).trim();
           const right = s.slice(splitAt + 1).trim();
           outSents.push(`${left}。${right}`);
-          splitCount += 1;
           continue;
         }
-      } else if (lang === 'en' && shouldSplit && s.split(/\s+/).length >= 22) {
-        const splitMatch = s.match(/^(.{45,}?),\s+(which|and|but|while|so)\s+(.{18,})$/i);
-        if (splitMatch) {
-          const [, head, conj, tail] = splitMatch;
-          const opener = conj.toLowerCase() === 'which' ? 'This' : conj.charAt(0).toUpperCase() + conj.slice(1).toLowerCase();
-          outSents.push(`${head}. ${opener === 'This' ? `This ${tail}` : `${opener} ${tail}`}`);
-          splitCount += 1;
+      } else if (
+        lang === 'en' &&
+        shouldSplit &&
+        s.split(/\s+/).length >= 22 &&
+        !hasProtectedToken(s)
+      ) {
+        // Safe split for coordinate clauses (and/but/while/so) — never split mid-parenthetical ", which ... ,".
+        const splitCoord = s.match(/^(.{45,}?),\s+(and|but|while|so)\s+(.{18,})$/i);
+        if (splitCoord) {
+          const [, head, conj, tail] = splitCoord;
+          const opener = conj.charAt(0).toUpperCase() + conj.slice(1).toLowerCase();
+          outSents.push(`${head}. ${opener} ${tail}`);
+          continue;
+        }
+        // Only split trailing ", which ..." when NO closing comma follows it
+        const splitWhich = s.match(/^(.{45,}?),\s+which\s+([^,]{15,}[.!?]?)$/i);
+        if (splitWhich) {
+          const [, head, tail] = splitWhich;
+          outSents.push(`${head}. This ${tail}`);
           continue;
         }
       }
       outSents.push(s);
     }
 
-    return lang === 'zh'
-      ? outSents.join('')
-      : capitalizeSentences(outSents.join(' '));
+    return lang === 'zh' ? outSents.join('') : capitalizeSentences(outSents.join(' '));
   });
 
-  void splitCount;
   return updated.join('\n\n');
 }
 
 /**
  * Pure local offline Humanizer engine.
- * Replaces robotic AI markers & breaks uniform sentence cadence without needing an API key.
+ * Protects fenced code blocks, inline code, URLs, emails, and LaTeX math from corruption.
  */
 export function runLocalHumanizer(
-  text: string,
+  rawText: string,
   lang: Language,
   style: RewriteStyle,
   intensity: Intensity
 ): RewriteResult {
   const started = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  const metricsBefore = analyzeTextLocal(text, lang);
+  const { masked, restore } = maskProtectedRegions(rawText);
+  const metricsBefore = analyzeTextLocal(rawText, lang);
+
+  if (!rawText.trim()) {
+    return {
+      rewritten_text: '',
+      changes_summary: [],
+      preserved_facts_note: '',
+      engine: 'local',
+      style,
+      intensity,
+      language: lang,
+      latencyMs: 1,
+      metrics_before: metricsBefore,
+      metrics_after: metricsBefore,
+    };
+  }
+
   const rules = lang === 'zh' ? getZhRules(style) : getEnRules(style);
   const changes: string[] = [];
 
-  let out = text.replace(/\r\n/g, '\n');
+  let out = masked;
   for (const rule of rules) {
     if (rule.minIntensity && RANK[intensity] < RANK[rule.minIntensity]) continue;
     const re = new RegExp(rule.pattern.source, rule.pattern.flags);
@@ -148,6 +177,8 @@ export function runLocalHumanizer(
 
   if (lang === 'zh') {
     out = out
+      .replace(/(?:另外[，,]\s*){2,}/g, '另外，')
+      .replace(/(?:同时[，,]\s*){2,}/g, '同时，')
       .replace(/[，,]{2,}/g, '，')
       .replace(/^[，,、\s]+/gm, '')
       .replace(/([。！？])，/g, '$1')
@@ -164,7 +195,8 @@ export function runLocalHumanizer(
     );
   }
 
-  const metricsAfter = analyzeTextLocal(out, lang);
+  const restored = restore(out);
+  const metricsAfter = analyzeTextLocal(restored, lang);
   if (metricsAfter.burstiness !== metricsBefore.burstiness) {
     changes.push(
       lang === 'zh'
@@ -183,12 +215,12 @@ export function runLocalHumanizer(
   const ended = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
   return {
-    rewritten_text: out || text.trim(),
+    rewritten_text: restored || rawText.trim(),
     changes_summary: changes.slice(0, 6),
     preserved_facts_note:
       lang === 'zh'
-        ? '本地规则仅调整连接词、高频套词与长句断点，未删除或篡改原文中的数字、日期与论点。'
-        : 'Local engine only swaps template markers and splits overly long clauses — all facts, numbers, and claims are preserved intact.',
+        ? '本地规则仅调整连接词、高频套词与长句断点，代码块、链接及数字论点均已原样保留。'
+        : 'Local engine only swaps template markers and splits long coordinate clauses — code, URLs, numbers, and claims stay intact.',
     engine: 'local',
     style,
     intensity,

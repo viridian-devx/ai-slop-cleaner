@@ -16,6 +16,11 @@ import {
   getWaterRatioLabel,
   splitSentences,
 } from './metrics';
+import {
+  hasProtectedToken,
+  maskProtectedRegions,
+  sanitizeInvisibleChars,
+} from './protect';
 
 export interface LocalCleanOptions {
   mode: CleanMode;
@@ -30,11 +35,7 @@ const STRICTNESS_FOR_MODE: Record<CleanMode, 'gentle' | 'balanced' | 'ruthless'>
   skeleton: 'ruthless',
 };
 
-const STRICTNESS_RANK = {
-  gentle: 1,
-  balanced: 2,
-  ruthless: 3,
-};
+const STRICTNESS_RANK = { gentle: 1, balanced: 2, ruthless: 3 };
 
 function shouldStrip(match: RuleMatch, strictness: 'gentle' | 'balanced' | 'ruthless'): boolean {
   if (match.stripMode === 'keep_flag') return false;
@@ -74,7 +75,7 @@ function polishWhitespace(text: string, lang: Language): string {
 
   return out
     .split('\n')
-    .map((line) => line.trim())
+    .map((line) => line.trimEnd())
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
@@ -82,58 +83,64 @@ function polishWhitespace(text: string, lang: Language): string {
 
 /**
  * Guarantees that `article` and `concise_article` modes read like genuine prose paragraphs
- * instead of bulleted outlines or Markdown heading dumps.
+ * instead of bulleted outlines or Markdown headings, while leaving protected code blocks,
+ * math blocks, and Markdown tables untouched.
  */
 export function ensureProseParagraphs(text: string, lang: Language): string {
-  const lines = text.replace(/\r\n/g, '\n').split('\n');
-  const paragraphs: string[] = [];
-  let buffer: string[] = [];
+  const { masked, restore } = maskProtectedRegions(text);
+  const lines = masked.split('\n');
+  const blocks: string[] = [];
+  let bulletBuffer: string[] = [];
 
-  const flushBuffer = () => {
-    if (buffer.length === 0) return;
+  const flushBullets = () => {
+    if (bulletBuffer.length === 0) return;
     const joined =
       lang === 'zh'
-        ? buffer.reduce((acc, cur) => {
+        ? bulletBuffer.reduce((acc, cur) => {
             if (!acc) return cur;
             const endsPunct = /[。！？；：.,!?;:]$/.test(acc);
             return endsPunct ? `${acc}${cur}` : `${acc}，${cur}`;
           }, '')
-        : buffer.reduce((acc, cur) => {
+        : bulletBuffer.reduce((acc, cur) => {
             if (!acc) return cur;
             const endsPunct = /[.!?;:]$/.test(acc);
             return endsPunct ? `${acc} ${cur}` : `${acc}. ${cur}`;
           }, '');
-    paragraphs.push(joined);
-    buffer = [];
+    blocks.push(joined);
+    bulletBuffer = [];
   };
 
   for (const rawLine of lines) {
-    const line = rawLine.trim();
-    if (!line) {
-      flushBuffer();
+    const trimmed = rawLine.trim();
+    if (!trimmed) {
+      flushBullets();
       continue;
     }
-    // Strip markdown heading hashes into natural opening phrases
-    if (/^#{1,6}\s+/.test(line)) {
-      flushBuffer();
+    // Preserve Markdown table lines and standalone protected blocks verbatim
+    if (/^\|.*\|$/.test(trimmed) || (hasProtectedToken(trimmed) && /^\uE000AS_PROT_\d+\uE001$/.test(trimmed))) {
+      flushBullets();
+      blocks.push(rawLine);
       continue;
     }
-    // Convert bullet items (- **Title:** Body) into clean prose sentences
-    const bulletMatch = line.match(/^(?:[-*•]|\d+[.)、])\s+(.*)$/);
+    if (/^#{1,6}\s+/.test(trimmed)) {
+      flushBullets();
+      continue;
+    }
+    const bulletMatch = trimmed.match(/^(?:[-*•]|\d+[.)、])\s+(.*)$/);
     if (bulletMatch) {
       const cleanedItem = bulletMatch[1]
         .replace(/^\*\*([^*]+)\*\*\s*[:：]\s*/, '$1 — ')
         .replace(/\*\*([^*]+)\*\*/g, '$1')
         .trim();
-      if (cleanedItem) buffer.push(cleanedItem);
+      if (cleanedItem) bulletBuffer.push(cleanedItem);
     } else {
-      flushBuffer();
-      paragraphs.push(line.replace(/\*\*([^*]+)\*\*/g, '$1'));
+      flushBullets();
+      blocks.push(trimmed.replace(/\*\*([^*]+)\*\*/g, '$1'));
     }
   }
-  flushBuffer();
+  flushBullets();
 
-  return polishWhitespace(paragraphs.join('\n\n'), lang);
+  return restore(polishWhitespace(blocks.join('\n\n'), lang));
 }
 
 function applyRuleStripping(
@@ -152,7 +159,6 @@ function applyRuleStripping(
       let s = m.start;
       let e = m.end;
       while (s > 0 && !sentEndChars.test(text[s - 1])) s -= 1;
-      // Never expand past terminal punctuation if the regex already consumed it
       const trimmedEnd = text.slice(s, e).trimEnd();
       const alreadyEndsSentence =
         trimmedEnd.length > 0 && sentEndChars.test(trimmedEnd[trimmedEnd.length - 1]);
@@ -161,7 +167,9 @@ function applyRuleStripping(
         if (e < text.length && text[e] !== '\n') e += 1;
       }
       const slice = text.slice(s, e);
-      if (
+      if (hasProtectedToken(slice)) {
+        replacements.push({ start: m.start, end: m.end, replacement: m.replacement ?? '' });
+      } else if (
         m.quote.length / Math.max(1, slice.trim().length) >= 0.35 ||
         countConcreteSignals(slice) === 0
       ) {
@@ -208,7 +216,8 @@ function stripRepeatedSentences(text: string, repIssues: SlopIssue[]): string {
   for (const item of targets) {
     const start = item.start!;
     const end = item.end!;
-    if (out.slice(start, end) === item.quote || out.slice(start, end).startsWith(item.quote)) {
+    const slice = out.slice(start, end);
+    if (!hasProtectedToken(slice) && (slice === item.quote || slice.startsWith(item.quote))) {
       out = out.slice(0, start) + out.slice(end);
     }
   }
@@ -216,18 +225,21 @@ function stripRepeatedSentences(text: string, repIssues: SlopIssue[]): string {
 }
 
 function tightenParagraphsForConciseMode(text: string, lang: Language): string {
-  // Drop pure fluff sentences that only contain abstract buzzwords with zero concrete facts
   const paras = text.split(/\n{2,}/);
   const keptParas: string[] = [];
 
   for (const para of paras) {
+    if (hasProtectedToken(para) && /^\uE000AS_PROT_\d+\uE001$/.test(para.trim())) {
+      keptParas.push(para);
+      continue;
+    }
     const sents = splitSentences(para, lang);
     if (sents.length <= 1) {
       keptParas.push(para);
       continue;
     }
     const kept = sents.filter((s) => {
-      if (countConcreteSignals(s) > 0) return true;
+      if (hasProtectedToken(s) || countConcreteSignals(s) > 0) return true;
       const fluffHits = scanSlopRules(s, lang).filter(
         (m) => m.category === 'empty_claim' || m.category === 'opening_closing_fluff'
       ).length;
@@ -331,26 +343,49 @@ function extractSkeleton(
 
 /**
  * Zero-API, 100% offline deterministic Cleaner engine.
- * - `article` (default): removes fluff while preserving coherent flowing prose paragraphs.
- * - `concise_article`: tighter prose compression without turning the essay into bullet lists.
- * - `skeleton`: explicit structured memo (Core Conclusion + Facts + Gaps).
+ * Protects fenced code blocks, inline code, URLs, emails, and LaTeX math from corruption.
  */
 export function runLocalCleaner(
-  text: string,
+  rawText: string,
   lang: Language,
   options: LocalCleanOptions
 ): CleanerResult {
   const started = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const text = sanitizeInvisibleChars(rawText);
   const { mode, customRules, whitelist, ignoredRuleIds } = options;
   const strictness = STRICTNESS_FOR_MODE[mode];
 
-  const rawMatches = scanSlopRules(text, lang, { customRules, whitelist });
+  if (!text.trim()) {
+    const emptyMetrics = computeTextMetrics('', lang);
+    return {
+      slop_score: 0,
+      water_ratio_label: getWaterRatioLabel(0, lang),
+      cleaned_text: '',
+      skeleton: {
+        core_conclusion: '',
+        key_facts: [],
+        assumptions_or_gaps: [],
+      },
+      issues: [],
+      engine: 'local',
+      mode,
+      language: lang,
+      latencyMs: 1,
+      metrics_before: emptyMetrics,
+      metrics_after: emptyMetrics,
+    };
+  }
+
+  // Mask code, URLs, emails, and math before scanning and stripping!
+  const { masked, restore } = maskProtectedRegions(text);
+
+  const rawMatches = scanSlopRules(masked, lang, { customRules, whitelist });
   const matches = ignoredRuleIds?.size
     ? rawMatches.filter((m) => !ignoredRuleIds?.has(m.id) && !ignoredRuleIds?.has(m.ruleId))
     : rawMatches;
 
   const metricsBefore = computeTextMetrics(text, lang);
-  const repetitions = detectRepetitions(text, lang);
+  const repetitions = detectRepetitions(masked, lang);
   const structuralTells = detectStructuralTells(metricsBefore, lang);
   const extraIssues = [...repetitions, ...structuralTells].filter(
     (item) => !ignoredRuleIds?.has(item.id)
@@ -358,43 +393,71 @@ export function runLocalCleaner(
 
   const { score, breakdown } = computeSlopScore(matches, extraIssues, metricsBefore);
 
-  const ruleIssues: SlopIssue[] = matches.map((m) => ({
-    id: m.id,
-    category: m.category,
-    severity: m.severity,
-    quote: m.quote,
-    reason: m.reason,
-    start: m.start,
-    end: m.end,
-    replacement: m.replacement,
-    source: 'rule',
-  }));
+  // Locate unmasked quote strings back cleanly for UI jump-to-highlight
+  const ruleIssues: SlopIssue[] = matches.map((m) => {
+    const quote = restore(m.quote);
+    const realStart = text.indexOf(quote);
+    return {
+      id: m.id,
+      category: m.category,
+      severity: m.severity,
+      quote,
+      reason: m.reason,
+      start: realStart >= 0 ? realStart : undefined,
+      end: realStart >= 0 ? realStart + quote.length : undefined,
+      replacement: m.replacement,
+      source: 'rule',
+    };
+  });
 
-  const issues = [...ruleIssues, ...extraIssues].sort((a, b) => {
+  const extraCleanIssues: SlopIssue[] = extraIssues.map((it) => {
+    const quote = restore(it.quote);
+    const realStart = quote ? text.indexOf(quote) : -1;
+    return {
+      ...it,
+      quote,
+      start: realStart >= 0 ? realStart : undefined,
+      end: realStart >= 0 ? realStart + quote.length : undefined,
+    };
+  });
+
+  const issues = [...ruleIssues, ...extraCleanIssues].sort((a, b) => {
     if (b.severity !== a.severity) return b.severity - a.severity;
     return (a.start ?? Number.MAX_SAFE_INTEGER) - (b.start ?? Number.MAX_SAFE_INTEGER);
   });
 
-  let cleanedBase = text;
+  let cleanedMasked = masked;
   if (repetitions.length > 0) {
     const activeReps = repetitions.filter((r) => !ignoredRuleIds?.has(r.id));
-    cleanedBase = stripRepeatedSentences(cleanedBase, activeReps);
-    const rescan = scanSlopRules(cleanedBase, lang, { customRules, whitelist }).filter(
+    cleanedMasked = stripRepeatedSentences(cleanedMasked, activeReps);
+    const rescan = scanSlopRules(cleanedMasked, lang, { customRules, whitelist }).filter(
       (m) => !ignoredRuleIds?.has(m.id) && !ignoredRuleIds?.has(m.ruleId)
     );
-    cleanedBase = applyRuleStripping(cleanedBase, rescan, strictness, lang);
+    cleanedMasked = applyRuleStripping(cleanedMasked, rescan, strictness, lang);
   } else {
-    cleanedBase = applyRuleStripping(cleanedBase, matches, strictness, lang);
+    cleanedMasked = applyRuleStripping(cleanedMasked, matches, strictness, lang);
   }
 
   if (mode === 'concise_article') {
-    cleanedBase = tightenParagraphsForConciseMode(cleanedBase, lang);
+    cleanedMasked = tightenParagraphsForConciseMode(cleanedMasked, lang);
   }
 
-  const skeleton = extractSkeleton(text, cleanedBase, issues, lang);
+  const strippedAllFluff = cleanedMasked.trim().length === 0 && matches.length > 0;
+  const cleanedUnmasked = restore(cleanedMasked).trim();
+  const skeleton = extractSkeleton(
+    text,
+    strippedAllFluff ? '' : cleanedUnmasked,
+    issues,
+    lang
+  );
 
   let cleanedText: string;
-  if (mode === 'skeleton') {
+  if (strippedAllFluff) {
+    cleanedText =
+      lang === 'zh'
+        ? '（剥离客套与空话后，原文无剩余实质内容。）'
+        : '(No substantive content remained after stripping boilerplate.)';
+  } else if (mode === 'skeleton') {
     const facts =
       skeleton.key_facts.length > 0
         ? skeleton.key_facts.map((f) => `- ${f}`).join('\n')
@@ -412,8 +475,7 @@ export function runLocalCleaner(
         ? `## 核心结论\n${skeleton.core_conclusion}\n\n## 支撑事实\n${facts}\n\n## 隐含假设与缺口\n${gaps}`
         : `## Core Conclusion\n${skeleton.core_conclusion}\n\n## Verifiable Facts\n${facts}\n\n## Assumptions & Evidence Gaps\n${gaps}`;
   } else {
-    // Keep authentic article paragraph structure!
-    cleanedText = ensureProseParagraphs(cleanedBase || text.trim(), lang);
+    cleanedText = ensureProseParagraphs(cleanedUnmasked || text.trim(), lang);
   }
 
   const metricsAfter = computeTextMetrics(cleanedText, lang);
@@ -422,9 +484,13 @@ export function runLocalCleaner(
   return {
     slop_score: score,
     water_ratio_label: getWaterRatioLabel(score, lang),
-    cleaned_text: cleanedText || text.trim(),
+    cleaned_text: cleanedText,
     skeleton: {
-      core_conclusion: skeleton.core_conclusion,
+      core_conclusion: strippedAllFluff
+        ? lang === 'zh'
+          ? '原文全部由客套语或空洞表述构成，无有效结论。'
+          : 'The source consists solely of pleasantries or boilerplate.'
+        : skeleton.core_conclusion,
       key_facts: skeleton.key_facts,
       assumptions_or_gaps: skeleton.assumptions_or_gaps,
     },
