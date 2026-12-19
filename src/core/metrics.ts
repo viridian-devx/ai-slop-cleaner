@@ -307,17 +307,28 @@ export function computeSlopScore(
   return { score, breakdown };
 }
 
-export function getWaterRatioLabel(score: number, lang: Language): string {
+export function getWaterRatioLabel(
+  score: number,
+  lang: Language,
+  concreteFactCount?: number,
+  words?: number
+): string {
+  const zeroFactLong =
+    concreteFactCount !== undefined &&
+    words !== undefined &&
+    concreteFactCount === 0 &&
+    words >= 45;
+
   if (lang === 'zh') {
     if (score >= 80) return '重度注水 · 纯废话文学';
-    if (score >= 60) return '高含水量 · AI 味扑鼻';
-    if (score >= 40) return '中度掺水 · 需脱水提纯';
-    if (score >= 20) return '轻微冗余 · 整体可控';
-    return '高密度干货 · 表达克制';
+    if (score >= 60) return '高含水量 · 冗余铺垫较多';
+    if (score >= 40) return '中度掺水 · 需精简提纯';
+    if (score >= 20) return zeroFactLong ? '偏松散 · 缺乏量化事实' : '轻微冗余 · 整体可控';
+    return zeroFactLong ? '无明显套词 · 但缺少量化事实' : '表达克制 · 信息较紧致';
   }
   if (score >= 80) return 'Severe Slop · Pure Fluff';
-  if (score >= 60) return 'High Noise · Heavily AI-Flavored';
+  if (score >= 60) return 'High Noise · Heavy Padding';
   if (score >= 40) return 'Moderate Fluff · Needs Pruning';
-  if (score >= 20) return 'Light Padding · Mostly Clear';
-  return 'High Density · Crisp & Direct';
+  if (score >= 20) return zeroFactLong ? 'Soft Prose · No Concrete Metrics' : 'Light Padding · Mostly Clear';
+  return zeroFactLong ? 'No Template Markers · Low Fact Density' : 'Tight & Direct';
 }

@@ -7,6 +7,7 @@ import {
   SlopSeverity,
   Strictness,
 } from './types';
+import { scanEverydayFillers } from './fillerDetector';
 
 function en(
   id: string,
@@ -409,6 +410,16 @@ export function scanSlopRules(
         isCustom: true,
       });
     }
+  }
+
+  // Everyday conversational fluff, truisms, symmetric indifference, parallel negations
+  for (const hit of scanEverydayFillers(text, lang)) {
+    if (disabled?.has(hit.category)) continue;
+    if (isWhitelisted(hit.quote, whitelist)) continue;
+    rawMatches.push({
+      ...hit,
+      id: `m-${seq++}`,
+    });
   }
 
   return resolveOverlaps(rawMatches);

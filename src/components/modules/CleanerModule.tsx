@@ -66,6 +66,7 @@ interface CleanerModuleProps {
   onSendToHumanizer: (text: string) => void;
   onSendToGrammar: (text: string) => void;
   onSwitchLanguage: (lang: Language) => void;
+  onOpenSettings: () => void;
   onNotify: (msg: string, tone?: 'success' | 'warning' | 'info') => void;
 }
 
@@ -92,6 +93,7 @@ export const CleanerModule: React.FC<CleanerModuleProps> = ({
   onSendToHumanizer,
   onSendToGrammar,
   onSwitchLanguage,
+  onOpenSettings,
   onNotify,
 }) => {
   const { lang, t } = useLanguage();
@@ -457,7 +459,12 @@ export const CleanerModule: React.FC<CleanerModuleProps> = ({
                       <span className="text-[12px] text-ink-secondary">
                         {result.language === lang
                           ? result.water_ratio_label
-                          : getWaterRatioLabel(result.slop_score, lang)}
+                          : getWaterRatioLabel(
+                              result.slop_score,
+                              lang,
+                              result.metrics_before?.concreteFactCount,
+                              result.metrics_before?.words
+                            )}
                       </span>
                     </div>
                   </div>
@@ -465,8 +472,8 @@ export const CleanerModule: React.FC<CleanerModuleProps> = ({
                     <div className="text-[11px] text-ink-muted">{t.cleaner.lengthDelta}</div>
                     <div className="font-mono text-[13px] tabular-nums text-ink">
                       {text.trim().length} → {effectiveOut.trim().length}{' '}
-                      <span className="text-sage">
-                        ({compression >= 0 ? `−${compression}%` : `+${Math.abs(compression)}%`})
+                      <span className={compression > 0 ? 'text-sage' : 'text-ink-muted'}>
+                        ({compression > 0 ? `−${compression}%` : compression < 0 ? `+${Math.abs(compression)}%` : '0%'})
                       </span>
                     </div>
                   </div>
@@ -535,12 +542,26 @@ export const CleanerModule: React.FC<CleanerModuleProps> = ({
               {/* Active tab body */}
               <div className="min-h-0 flex-1 overflow-auto px-6 py-5">
                 {tab === 'article' && (
-                  <textarea
-                    value={effectiveOut}
-                    onChange={(e) => onChangeEdited(e.target.value)}
-                    spellCheck={false}
-                    className="prose-editor h-full min-h-[240px] w-full resize-none text-ink focus:outline-none"
-                  />
+                  <div className="flex h-full flex-col gap-3">
+                    <textarea
+                      value={effectiveOut}
+                      onChange={(e) => onChangeEdited(e.target.value)}
+                      spellCheck={false}
+                      className="prose-editor min-h-[200px] w-full flex-1 resize-none text-ink focus:outline-none"
+                    />
+                    {result.engine === 'local' && (
+                      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5 text-[11px] text-ink-muted">
+                        <span>{t.cleaner.localSemanticHint}</span>
+                        <button
+                          type="button"
+                          onClick={onOpenSettings}
+                          className="shrink-0 font-medium text-accent underline underline-offset-2 hover:text-accent-hover"
+                        >
+                          {t.cleaner.configureModel}
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 )}
 
                 {tab === 'skeleton' && (

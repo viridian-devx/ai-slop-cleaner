@@ -61,7 +61,7 @@ function polishWhitespace(text: string, lang: Language): string {
       .replace(/[，,]{2,}/g, '，')
       .replace(/^[，,、；;：:\s]+/gm, '')
       .replace(/([。！？])\s*[，,、；;]+/g, '$1')
-      .replace(/，\s*。/g, '。')
+      .replace(/[，,、；;]+\s*([。！？])/g, '$1')
       .replace(/^\s*[-*•]\s*$/gm, '');
   } else {
     out = out
@@ -69,6 +69,7 @@ function polishWhitespace(text: string, lang: Language): string {
       .replace(/[,;]{2,}/g, ',')
       .replace(/^[,;:\s]+/gm, '')
       .replace(/([.!?])\s*[,;]+/g, '$1')
+      .replace(/[,;]\s*([.!?])/g, '$1')
       .replace(/^\s*[-*•]\s*$/gm, '');
     out = capitalizeFirstEn(out);
   }
@@ -483,7 +484,7 @@ export function runLocalCleaner(
 
   return {
     slop_score: score,
-    water_ratio_label: getWaterRatioLabel(score, lang),
+    water_ratio_label: getWaterRatioLabel(score, lang, metricsBefore.concreteFactCount, metricsBefore.words),
     cleaned_text: cleanedText,
     skeleton: {
       core_conclusion: strippedAllFluff

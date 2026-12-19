@@ -418,6 +418,7 @@ export default function App() {
             onSendToHumanizer={sendToHumanizer}
             onSendToGrammar={sendToGrammar}
             onSwitchLanguage={(next: Language) => setLang(next)}
+            onOpenSettings={() => setSettingsOpen(true)}
             onNotify={notify}
           />
         )}

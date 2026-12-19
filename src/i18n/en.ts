@@ -82,6 +82,8 @@ export const en: Messages = {
     ignore: 'Ignore',
     restore: 'Restore',
     proseNote: 'Editable before copying, exporting, or passing to the next tool.',
+    localSemanticHint: 'Subtle prose filler left behind? Connect Ollama / DeepSeek for LLM semantic pruning.',
+    configureModel: 'Configure Model',
     hits: 'marked',
     noHighlights: 'No enabled local rules matched.',
     allOn: 'All',

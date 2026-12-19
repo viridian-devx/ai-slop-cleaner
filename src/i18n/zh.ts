@@ -77,6 +77,8 @@ export interface Messages {
     ignore: string;
     restore: string;
     proseNote: string;
+    localSemanticHint: string;
+    configureModel: string;
     hits: string;
     noHighlights: string;
     allOn: string;
@@ -282,6 +284,8 @@ export const zh: Messages = {
     ignore: '忽略',
     restore: '恢复',
     proseNote: '可直接修改后再复制、导出，或送到下一个模块继续润色。',
+    localSemanticHint: '若仍有隐晦废话未删净，可连接 Ollama / DeepSeek 启用「LLM 深度」语义提纯。',
+    configureModel: '配置模型',
     hits: '处标注',
     noHighlights: '当前未命中已开启的规则。',
     allOn: '全部',
