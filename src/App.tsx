@@ -1,29 +1,36 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActiveModule,
   AppSettings,
-  BuiltinExample,
   CleanMode,
+  CleanerExample,
   CleanerResult,
   EngineMode,
+  GrammarExample,
+  GrammarMode,
+  GrammarResult,
   HistoryEntry,
+  HumanizerExample,
+  Intensity,
   Language,
-  RuleMatch,
-  SlopCategory,
-  SlopIssue,
-  Strictness,
+  RewriteResult,
+  RewriteStyle,
   Theme,
 } from './core/types';
-import { getExamplesByLang } from './core/examples';
-import { detectLanguage, scanSlopRules } from './core/slopRules';
 import {
-  computeSlopScore,
-  computeTextMetrics,
-  detectRepetitions,
-  detectStructuralTells,
-} from './core/metrics';
+  getCleanerExamples,
+  getGrammarExamples,
+  getHumanizerExamples,
+} from './core/examples';
 import { runLocalCleaner } from './core/localCleaner';
-import { canUseLlmConfig, runLlmCleaner } from './core/llm';
-import { computeCompressionPct } from './core/diff';
+import { runLocalHumanizer } from './core/localHumanizer';
+import { runLocalGrammar } from './core/localGrammar';
+import {
+  canUseLlmConfig,
+  runCleanerLlm,
+  runGrammarLlm,
+  runHumanizerLlm,
+} from './core/llm';
 import {
   loadHistory,
   loadSettings,
@@ -33,60 +40,76 @@ import {
   saveTheme,
 } from './core/storage';
 import { useLanguage } from './i18n';
-import { Header } from './components/Header';
-import { InputPanel } from './components/InputPanel';
-import { ResultPanel } from './components/ResultPanel';
+import { Sidebar } from './components/Sidebar';
+import { CleanerModule } from './components/modules/CleanerModule';
+import { HumanizerModule } from './components/modules/HumanizerModule';
+import { GrammarModule } from './components/modules/GrammarModule';
 import { SettingsModal } from './components/SettingsModal';
 import { HistoryDrawer } from './components/HistoryDrawer';
-import { BatchModal } from './components/BatchModal';
 import { CommandPalette } from './components/CommandPalette';
 import { Toast, ToastMessage } from './components/Toast';
 
 export default function App() {
   const { lang, setLang, toggleLang, t } = useLanguage();
 
+  const [activeModule, setActiveModule] = useState<ActiveModule>('cleaner');
   const [theme, setTheme] = useState<Theme>(loadTheme);
   const [settings, setSettings] = useState<AppSettings>(loadSettings);
   const [history, setHistory] = useState<HistoryEntry[]>(loadHistory);
 
-  const [inputText, setInputText] = useState('');
-  const [inputViewMode, setInputViewMode] = useState<'edit' | 'highlight'>('edit');
-  const [cleanMode, setCleanMode] = useState<CleanMode>('trim');
-  const [activeExampleId, setActiveExampleId] = useState<string | null>(null);
-  const [result, setResult] = useState<CleanerResult | null>(null);
-  const [editedCleaned, setEditedCleaned] = useState('');
-  const [ignoredIssueIds, setIgnoredIssueIds] = useState<Set<string>>(new Set());
-  const [disabledCategories, setDisabledCategories] = useState<Set<SlopCategory>>(new Set());
-  const [activeRange, setActiveRange] = useState<{ start: number; end: number } | null>(null);
-  const [isRunning, setIsRunning] = useState(false);
-  const [fallbackError, setFallbackError] = useState<string | null>(null);
+  // Module 1: Cleaner state (default mode = 'article' so prose stays coherent!)
+  const [clText, setClText] = useState('');
+  const [clMode, setClMode] = useState<CleanMode>('article');
+  const [clResult, setClResult] = useState<CleanerResult | null>(null);
+  const [clEdited, setClEdited] = useState('');
+  const [clIgnored, setClIgnored] = useState<Set<string>>(new Set());
+  const [clRunning, setClRunning] = useState(false);
+  const [clFallback, setClFallback] = useState<string | null>(null);
+
+  // Module 2: Humanizer state
+  const [hmText, setHmText] = useState('');
+  const [hmStyle, setHmStyle] = useState<RewriteStyle>('academic');
+  const [hmIntensity, setHmIntensity] = useState<Intensity>('balanced');
+  const [hmResult, setHmResult] = useState<RewriteResult | null>(null);
+  const [hmEdited, setHmEdited] = useState('');
+  const [hmRunning, setHmRunning] = useState(false);
+  const [hmFallback, setHmFallback] = useState<string | null>(null);
+
+  // Module 3: Grammar state
+  const [grText, setGrText] = useState('');
+  const [grMode, setGrMode] = useState<GrammarMode>('strict');
+  const [grResult, setGrResult] = useState<GrammarResult | null>(null);
+  const [grEdited, setGrEdited] = useState('');
+  const [grIgnored, setGrIgnored] = useState<Set<string>>(new Set());
+  const [grRunning, setGrRunning] = useState(false);
+  const [grFallback, setGrFallback] = useState<string | null>(null);
 
   // Overlays
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [batchOpen, setBatchOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
 
-  const examples = useMemo(() => getExamplesByLang(lang), [lang]);
   const activeProfile =
     settings.profiles.find((p) => p.id === settings.activeProfileId) ?? settings.profiles[0];
   const llmConfigured = canUseLlmConfig(activeProfile.config);
 
+  const cleanerExamples = useMemo(() => getCleanerExamples(lang), [lang]);
+  const humanizerExamples = useMemo(() => getHumanizerExamples(lang), [lang]);
+  const grammarExamples = useMemo(() => getGrammarExamples(lang), [lang]);
+
   const notify = useCallback((text: string, tone: ToastMessage['tone'] = 'success') => {
     setToast({ id: Date.now(), text, tone });
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(null), 2600);
+    toastTimer.current = window.setTimeout(() => setToast(null), 2400);
   }, []);
 
-  // Theme class sync
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
     saveTheme(theme);
   }, [theme]);
 
-  // Persist settings & history
   useEffect(() => {
     saveSettings(settings);
   }, [settings]);
@@ -95,294 +118,379 @@ export default function App() {
     saveHistory(history);
   }, [history]);
 
-  // Live local pre-check scan (sub-millisecond)
-  const liveAnalysis = useMemo(() => {
-    const matches = scanSlopRules(inputText, lang, {
-      customRules: settings.customRules,
-      whitelist: settings.whitelist,
-    });
-    const metrics = computeTextMetrics(inputText, lang);
-    const extra = [...detectRepetitions(inputText, lang), ...detectStructuralTells(metrics, lang)];
-    const { score } = computeSlopScore(matches, extra, metrics);
-    const detected = inputText.trim().length >= 24 ? detectLanguage(inputText) : null;
-    return { matches, score, detected };
-  }, [inputText, lang, settings.customRules, settings.whitelist]);
+  const pushHistory = useCallback((entry: HistoryEntry) => {
+    setHistory((prev) => [entry, ...prev].slice(0, 60));
+  }, []);
 
-  const pushHistory = useCallback(
-    (source: string, res: CleanerResult) => {
-      const title = source.trim().slice(0, 36).replace(/\s+/g, ' ') || 'Untitled';
-      const entry: HistoryEntry = {
-        id: `h-${Date.now()}`,
-        timestamp: Date.now(),
-        title,
-        language: res.language ?? lang,
-        mode: res.mode ?? cleanMode,
-        engine: res.engine ?? 'local',
-        slopScore: res.slop_score,
-        compressionPct: computeCompressionPct(source, res.cleaned_text),
-        inputText: source,
-        result: res,
-      };
-      setHistory((prev) => [entry, ...prev].slice(0, 50));
-    },
-    [cleanMode, lang]
-  );
+  const shouldTryLlm = settings.engineMode === 'llm' || (settings.engineMode === 'auto' && llmConfigured);
 
-  const handleRunClean = useCallback(async () => {
-    if (!inputText.trim()) {
+  // ---- Run Cleaner ----
+  const runCleaner = useCallback(async () => {
+    if (!clText.trim()) {
       notify(t.toast.noText, 'warning');
       return;
     }
-
-    setIsRunning(true);
-    setFallbackError(null);
-    setIgnoredIssueIds(new Set());
-    setActiveExampleId(null);
-
-    const shouldTryLlm =
-      settings.engineMode === 'llm' || (settings.engineMode === 'auto' && llmConfigured);
+    setClRunning(true);
+    setClFallback(null);
+    setClIgnored(new Set());
+    let finalRes: CleanerResult;
 
     if (shouldTryLlm) {
       try {
-        const res = await runLlmCleaner(
-          inputText,
-          lang,
-          cleanMode,
-          settings.strictness,
-          activeProfile.config,
-          { customRules: settings.customRules, whitelist: settings.whitelist }
-        );
-        setResult(res);
-        setEditedCleaned(res.cleaned_text);
-        pushHistory(inputText, res);
-        setIsRunning(false);
+        finalRes = await runCleanerLlm(clText, lang, clMode, activeProfile.config, {
+          customRules: settings.customRules,
+          whitelist: settings.whitelist,
+        });
+        setClResult(finalRes);
+        setClEdited(finalRes.cleaned_text);
+        pushHistory({
+          id: `h-${Date.now()}`,
+          module: 'cleaner',
+          timestamp: Date.now(),
+          title: clText.trim().slice(0, 32).replace(/\s+/g, ' '),
+          language: lang,
+          engine: 'llm',
+          primaryMetric: finalRes.slop_score,
+          inputText: clText,
+          cleanerResult: finalRes,
+        });
+        setClRunning(false);
         return;
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        setFallbackError(msg);
+        setClFallback(err instanceof Error ? err.message : String(err));
         notify(t.toast.llmFallback, 'warning');
       }
     }
 
-    // Instant deterministic offline local cleaner
-    const localRes = runLocalCleaner(inputText, lang, {
-      mode: cleanMode,
-      strictness: settings.strictness,
+    finalRes = runLocalCleaner(clText, lang, {
+      mode: clMode,
       customRules: settings.customRules,
       whitelist: settings.whitelist,
     });
-    setResult(localRes);
-    setEditedCleaned(localRes.cleaned_text);
-    pushHistory(inputText, localRes);
-    setIsRunning(false);
-  }, [
-    activeProfile.config,
-    cleanMode,
-    inputText,
-    lang,
-    llmConfigured,
-    notify,
-    pushHistory,
-    settings.customRules,
-    settings.engineMode,
-    settings.strictness,
-    settings.whitelist,
-    t.toast.llmFallback,
-    t.toast.noText,
-  ]);
+    setClResult(finalRes);
+    setClEdited(finalRes.cleaned_text);
+    pushHistory({
+      id: `h-${Date.now()}`,
+      module: 'cleaner',
+      timestamp: Date.now(),
+      title: clText.trim().slice(0, 32).replace(/\s+/g, ' '),
+      language: lang,
+      engine: 'local',
+      primaryMetric: finalRes.slop_score,
+      inputText: clText,
+      cleanerResult: finalRes,
+    });
+    setClRunning(false);
+  }, [activeProfile.config, clMode, clText, lang, notify, pushHistory, settings.customRules, settings.whitelist, shouldTryLlm, t.toast.llmFallback, t.toast.noText]);
+
+  // ---- Run Humanizer ----
+  const runHumanizer = useCallback(async () => {
+    if (!hmText.trim()) {
+      notify(t.toast.noText, 'warning');
+      return;
+    }
+    setHmRunning(true);
+    setHmFallback(null);
+    let finalRes: RewriteResult;
+
+    if (shouldTryLlm) {
+      try {
+        finalRes = await runHumanizerLlm(hmText, lang, hmStyle, hmIntensity, activeProfile.config);
+        setHmResult(finalRes);
+        setHmEdited(finalRes.rewritten_text);
+        pushHistory({
+          id: `h-${Date.now()}`,
+          module: 'humanizer',
+          timestamp: Date.now(),
+          title: hmText.trim().slice(0, 32).replace(/\s+/g, ' '),
+          language: lang,
+          engine: 'llm',
+          primaryMetric: finalRes.metrics_after?.ai_risk_score ?? 0,
+          inputText: hmText,
+          humanizerResult: finalRes,
+        });
+        setHmRunning(false);
+        return;
+      } catch (err) {
+        setHmFallback(err instanceof Error ? err.message : String(err));
+        notify(t.toast.llmFallback, 'warning');
+      }
+    }
+
+    finalRes = runLocalHumanizer(hmText, lang, hmStyle, hmIntensity);
+    setHmResult(finalRes);
+    setHmEdited(finalRes.rewritten_text);
+    pushHistory({
+      id: `h-${Date.now()}`,
+      module: 'humanizer',
+      timestamp: Date.now(),
+      title: hmText.trim().slice(0, 32).replace(/\s+/g, ' '),
+      language: lang,
+      engine: 'local',
+      primaryMetric: finalRes.metrics_after?.ai_risk_score ?? 0,
+      inputText: hmText,
+      humanizerResult: finalRes,
+    });
+    setHmRunning(false);
+  }, [activeProfile.config, hmIntensity, hmStyle, hmText, lang, notify, pushHistory, shouldTryLlm, t.toast.llmFallback, t.toast.noText]);
+
+  // ---- Run Grammar ----
+  const runGrammar = useCallback(async () => {
+    if (!grText.trim()) {
+      notify(t.toast.noText, 'warning');
+      return;
+    }
+    setGrRunning(true);
+    setGrFallback(null);
+    setGrIgnored(new Set());
+    let finalRes: GrammarResult;
+
+    if (shouldTryLlm) {
+      try {
+        finalRes = await runGrammarLlm(grText, lang, grMode, activeProfile.config);
+        setGrResult(finalRes);
+        setGrEdited(finalRes.corrected_text);
+        pushHistory({
+          id: `h-${Date.now()}`,
+          module: 'grammar',
+          timestamp: Date.now(),
+          title: grText.trim().slice(0, 32).replace(/\s+/g, ' '),
+          language: lang,
+          engine: 'llm',
+          primaryMetric: finalRes.score,
+          inputText: grText,
+          grammarResult: finalRes,
+        });
+        setGrRunning(false);
+        return;
+      } catch (err) {
+        setGrFallback(err instanceof Error ? err.message : String(err));
+        notify(t.toast.llmFallback, 'warning');
+      }
+    }
+
+    finalRes = runLocalGrammar(grText, lang, grMode);
+    setGrResult(finalRes);
+    setGrEdited(finalRes.corrected_text);
+    pushHistory({
+      id: `h-${Date.now()}`,
+      module: 'grammar',
+      timestamp: Date.now(),
+      title: grText.trim().slice(0, 32).replace(/\s+/g, ' '),
+      language: lang,
+      engine: 'local',
+      primaryMetric: finalRes.score,
+      inputText: grText,
+      grammarResult: finalRes,
+    });
+    setGrRunning(false);
+  }, [activeProfile.config, grMode, grText, lang, notify, pushHistory, shouldTryLlm, t.toast.llmFallback, t.toast.noText]);
 
   // Global keyboard shortcuts
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
+    const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setPaletteOpen((v) => !v);
       } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-        if (!settingsOpen && !batchOpen && !paletteOpen) {
-          e.preventDefault();
-          void handleRunClean();
-        }
+        if (settingsOpen || paletteOpen) return;
+        e.preventDefault();
+        if (activeModule === 'cleaner') void runCleaner();
+        else if (activeModule === 'humanizer') void runHumanizer();
+        else void runGrammar();
       } else if (e.key === 'Escape') {
         setPaletteOpen(false);
         setSettingsOpen(false);
         setHistoryOpen(false);
-        setBatchOpen(false);
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [batchOpen, handleRunClean, paletteOpen, settingsOpen]);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [activeModule, paletteOpen, runCleaner, runGrammar, runHumanizer, settingsOpen]);
 
-  const handleSelectExample = (example: BuiltinExample) => {
-    setActiveExampleId(example.id);
-    setInputText(example.input);
-    setResult(example.result);
-    setEditedCleaned(example.result.cleaned_text);
-    setIgnoredIssueIds(new Set());
-    setFallbackError(null);
-    setActiveRange(null);
-    setInputViewMode('highlight');
+  // Cross-module pipeline handoffs
+  const sendToCleaner = (value: string) => {
+    setClText(value);
+    setClResult(null);
+    setClEdited('');
+    setActiveModule('cleaner');
+    notify(t.toast.handedOff, 'info');
+  };
+  const sendToHumanizer = (value: string) => {
+    setHmText(value);
+    setHmResult(null);
+    setHmEdited('');
+    setActiveModule('humanizer');
+    notify(t.toast.handedOff, 'info');
+  };
+  const sendToGrammar = (value: string) => {
+    setGrText(value);
+    setGrResult(null);
+    setGrEdited('');
+    setGrIgnored(new Set());
+    setActiveModule('grammar');
+    notify(t.toast.handedOff, 'info');
   };
 
-  const handleToggleIgnoreIssue = (issueId: string) => {
-    if (!result || result.engine !== 'local') return;
-    const nextIgnored = new Set(ignoredIssueIds);
-    if (nextIgnored.has(issueId)) nextIgnored.delete(issueId);
-    else nextIgnored.add(issueId);
-    setIgnoredIssueIds(nextIgnored);
+  const handleEngineChange = (engineMode: EngineMode) => {
+    setSettings((prev) => ({ ...prev, engineMode }));
+  };
 
-    // Re-score & re-clean immediately in local mode
-    const res = runLocalCleaner(inputText, lang, {
-      mode: cleanMode,
-      strictness: settings.strictness,
+  const toggleCleanerIgnore = (issueId: string) => {
+    if (!clResult || clResult.engine !== 'local') return;
+    const next = new Set(clIgnored);
+    if (next.has(issueId)) next.delete(issueId);
+    else next.add(issueId);
+    setClIgnored(next);
+    const updated = runLocalCleaner(clText, lang, {
+      mode: clMode,
       customRules: settings.customRules,
       whitelist: settings.whitelist,
-      ignoredRuleIds: nextIgnored,
+      ignoredRuleIds: next,
     });
-    // Preserve full original issue list so user can restore ignored items cleanly
-    setResult({ ...res, issues: result.issues });
-    setEditedCleaned(res.cleaned_text);
+    setClResult({ ...updated, issues: clResult.issues });
+    setClEdited(updated.cleaned_text);
   };
 
-  const handleJumpToIssue = (issue: SlopIssue) => {
-    setInputViewMode('highlight');
-    if (typeof issue.start === 'number' && typeof issue.end === 'number') {
-      setActiveRange({ start: issue.start, end: issue.end });
-      window.setTimeout(() => setActiveRange(null), 2200);
-    }
-  };
-
-  const handleSelectMatch = (match: RuleMatch) => {
-    setActiveRange({ start: match.start, end: match.end });
-    window.setTimeout(() => setActiveRange(null), 1500);
-  };
-
-  const handleToggleCategory = (cat: SlopCategory) => {
-    setDisabledCategories((prev) => {
+  const toggleGrammarIgnore = (issueId: string) => {
+    setGrIgnored((prev) => {
       const next = new Set(prev);
-      if (next.has(cat)) next.delete(cat);
-      else next.add(cat);
+      if (next.has(issueId)) next.delete(issueId);
+      else next.add(issueId);
       return next;
     });
   };
 
-  const handlePaste = async () => {
-    try {
-      const text = await navigator.clipboard.readText();
-      if (text) {
-        setInputText(text);
-        setActiveExampleId(null);
-        setInputViewMode('edit');
-      }
-    } catch {
-      notify(t.toast.pasteFailed, 'warning');
-    }
-  };
-
-  const handleFileImport = async (file: File) => {
-    const content = await file.text();
-    setInputText(content);
-    setActiveExampleId(null);
-    setInputViewMode('highlight');
-    notify(`${t.toast.fileLoaded}: ${file.name}`, 'info');
-  };
-
-  const handleClear = () => {
-    setInputText('');
-    setResult(null);
-    setEditedCleaned('');
-    setActiveExampleId(null);
-    setFallbackError(null);
-    setIgnoredIssueIds(new Set());
-    setActiveRange(null);
-  };
-
-  const handleReclean = () => {
-    if (!editedCleaned.trim()) return;
-    setInputText(editedCleaned);
-    setActiveExampleId(null);
-    setInputViewMode('highlight');
-    notify(t.toast.recleanLoaded, 'info');
-  };
-
-  const handleSwitchLanguage = (nextLang: Language) => {
-    setLang(nextLang);
-    if (activeExampleId) {
-      // Refresh demo example cleanly if currently viewing one
-      setActiveExampleId(null);
-    }
-  };
-
-  const handleEngineModeChange = (engineMode: EngineMode) => {
-    setSettings((prev) => ({ ...prev, engineMode }));
-  };
-
-  const handleStrictnessChange = (strictness: Strictness) => {
-    setSettings((prev) => ({ ...prev, strictness }));
-  };
-
   return (
-    <div className="flex h-full min-h-screen flex-col bg-canvas text-ink md:h-screen md:overflow-hidden">
-      <Header
-        examples={examples}
-        activeExampleId={activeExampleId}
+    <div className="flex h-screen w-screen overflow-hidden bg-canvas text-ink">
+      <Sidebar
+        activeModule={activeModule}
         theme={theme}
         llmConfigured={llmConfigured}
         historyCount={history.length}
-        onSelectExample={handleSelectExample}
-        onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onSelectModule={setActiveModule}
+        onToggleTheme={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
         onOpenHistory={() => setHistoryOpen(true)}
-        onOpenBatch={() => setBatchOpen(true)}
         onOpenPalette={() => setPaletteOpen(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
       />
 
-      <main className="grid min-h-0 flex-1 grid-cols-1 gap-3.5 p-3 sm:p-4 md:grid-cols-2 md:overflow-hidden">
-        <InputPanel
-          text={inputText}
-          viewMode={inputViewMode}
-          engineMode={settings.engineMode}
-          cleanMode={cleanMode}
-          strictness={settings.strictness}
-          liveMatches={liveAnalysis.matches}
-          liveScore={liveAnalysis.score}
-          isRunning={isRunning}
-          detectedLang={liveAnalysis.detected}
-          activeRange={activeRange}
-          disabledCategories={disabledCategories}
-          onChangeText={(val) => {
-            setInputText(val);
-            setActiveExampleId(null);
-          }}
-          onChangeViewMode={setInputViewMode}
-          onChangeEngineMode={handleEngineModeChange}
-          onChangeCleanMode={setCleanMode}
-          onChangeStrictness={handleStrictnessChange}
-          onToggleCategory={handleToggleCategory}
-          onResetCategories={() => setDisabledCategories(new Set())}
-          onSelectMatch={handleSelectMatch}
-          onPaste={() => void handlePaste()}
-          onClear={handleClear}
-          onFileImport={(file) => void handleFileImport(file)}
-          onRun={() => void handleRunClean()}
-          onSwitchLanguage={handleSwitchLanguage}
-        />
+      <main className="min-w-0 flex-1 overflow-hidden">
+        {activeModule === 'cleaner' && (
+          <CleanerModule
+            text={clText}
+            mode={clMode}
+            engineMode={settings.engineMode}
+            result={clResult}
+            editedOutput={clEdited}
+            ignoredIds={clIgnored}
+            isRunning={clRunning}
+            fallbackError={clFallback}
+            examples={cleanerExamples}
+            customRules={settings.customRules}
+            whitelist={settings.whitelist}
+            onChangeText={setClText}
+            onChangeMode={setClMode}
+            onChangeEngine={handleEngineChange}
+            onChangeEdited={setClEdited}
+            onToggleIgnore={toggleCleanerIgnore}
+            onSelectExample={(ex: CleanerExample) => {
+              setClText(ex.input);
+              setClMode(ex.mode);
+              setClResult(ex.result);
+              setClEdited(ex.result.cleaned_text);
+              setClIgnored(new Set());
+              setClFallback(null);
+            }}
+            onRun={() => void runCleaner()}
+            onClear={() => {
+              setClText('');
+              setClResult(null);
+              setClEdited('');
+              setClFallback(null);
+              setClIgnored(new Set());
+            }}
+            onSendToHumanizer={sendToHumanizer}
+            onSendToGrammar={sendToGrammar}
+            onSwitchLanguage={(next: Language) => setLang(next)}
+            onNotify={notify}
+          />
+        )}
 
-        <ResultPanel
-          originalText={inputText}
-          result={result}
-          editedCleaned={editedCleaned}
-          ignoredIssueIds={ignoredIssueIds}
-          fallbackError={fallbackError}
-          onEditCleaned={setEditedCleaned}
-          onToggleIgnoreIssue={handleToggleIgnoreIssue}
-          onJumpToIssue={handleJumpToIssue}
-          onReclean={handleReclean}
-          onLoadDemo={() => {
-            if (examples[0]) handleSelectExample(examples[0]);
-          }}
-          onNotify={notify}
-        />
+        {activeModule === 'humanizer' && (
+          <HumanizerModule
+            text={hmText}
+            style={hmStyle}
+            intensity={hmIntensity}
+            engineMode={settings.engineMode}
+            result={hmResult}
+            editedOutput={hmEdited}
+            isRunning={hmRunning}
+            fallbackError={hmFallback}
+            examples={humanizerExamples}
+            onChangeText={setHmText}
+            onChangeStyle={setHmStyle}
+            onChangeIntensity={setHmIntensity}
+            onChangeEngine={handleEngineChange}
+            onChangeEdited={setHmEdited}
+            onSelectExample={(ex: HumanizerExample) => {
+              setHmText(ex.input);
+              setHmStyle(ex.style);
+              setHmResult(ex.result);
+              setHmEdited(ex.result.rewritten_text);
+              setHmFallback(null);
+            }}
+            onRun={() => void runHumanizer()}
+            onClear={() => {
+              setHmText('');
+              setHmResult(null);
+              setHmEdited('');
+              setHmFallback(null);
+            }}
+            onSendToGrammar={sendToGrammar}
+            onSendToCleaner={sendToCleaner}
+            onSwitchLanguage={(next: Language) => setLang(next)}
+            onNotify={notify}
+          />
+        )}
+
+        {activeModule === 'grammar' && (
+          <GrammarModule
+            text={grText}
+            mode={grMode}
+            engineMode={settings.engineMode}
+            result={grResult}
+            editedOutput={grEdited}
+            ignoredIds={grIgnored}
+            isRunning={grRunning}
+            fallbackError={grFallback}
+            examples={grammarExamples}
+            onChangeText={setGrText}
+            onChangeMode={setGrMode}
+            onChangeEngine={handleEngineChange}
+            onChangeEdited={setGrEdited}
+            onToggleIgnore={toggleGrammarIgnore}
+            onSelectExample={(ex: GrammarExample) => {
+              setGrText(ex.input);
+              setGrMode(ex.mode);
+              setGrResult(ex.result);
+              setGrEdited(ex.result.corrected_text);
+              setGrIgnored(new Set());
+              setGrFallback(null);
+            }}
+            onRun={() => void runGrammar()}
+            onClear={() => {
+              setGrText('');
+              setGrResult(null);
+              setGrEdited('');
+              setGrFallback(null);
+              setGrIgnored(new Set());
+            }}
+            onSendToHumanizer={sendToHumanizer}
+            onSendToCleaner={sendToCleaner}
+            onNotify={notify}
+          />
+        )}
       </main>
 
       <SettingsModal
@@ -401,11 +509,20 @@ export default function App() {
         entries={history}
         onClose={() => setHistoryOpen(false)}
         onLoad={(entry) => {
-          setInputText(entry.inputText);
-          setResult(entry.result);
-          setEditedCleaned(entry.result.cleaned_text);
-          setCleanMode(entry.mode);
-          setActiveExampleId(null);
+          setActiveModule(entry.module);
+          if (entry.module === 'cleaner' && entry.cleanerResult) {
+            setClText(entry.inputText);
+            setClResult(entry.cleanerResult);
+            setClEdited(entry.cleanerResult.cleaned_text);
+          } else if (entry.module === 'humanizer' && entry.humanizerResult) {
+            setHmText(entry.inputText);
+            setHmResult(entry.humanizerResult);
+            setHmEdited(entry.humanizerResult.rewritten_text);
+          } else if (entry.module === 'grammar' && entry.grammarResult) {
+            setGrText(entry.inputText);
+            setGrResult(entry.grammarResult);
+            setGrEdited(entry.grammarResult.corrected_text);
+          }
         }}
         onTogglePin={(id) =>
           setHistory((prev) => prev.map((e) => (e.id === id ? { ...e, pinned: !e.pinned } : e)))
@@ -417,29 +534,15 @@ export default function App() {
         }}
       />
 
-      <BatchModal
-        open={batchOpen}
-        mode={cleanMode}
-        strictness={settings.strictness}
-        customRules={settings.customRules}
-        whitelist={settings.whitelist}
-        onClose={() => setBatchOpen(false)}
-        onNotify={notify}
-      />
-
       <CommandPalette
         open={paletteOpen}
-        examples={examples}
         theme={theme}
         onClose={() => setPaletteOpen(false)}
-        onRunClean={() => void handleRunClean()}
-        onSelectMode={(mode) => setCleanMode(mode)}
-        onSelectExample={handleSelectExample}
-        onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+        onSelectModule={setActiveModule}
+        onToggleTheme={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
         onToggleLang={toggleLang}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenHistory={() => setHistoryOpen(true)}
-        onOpenBatch={() => setBatchOpen(true)}
       />
 
       <Toast toast={toast} />

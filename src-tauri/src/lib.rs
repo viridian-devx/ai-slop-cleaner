@@ -94,5 +94,5 @@ pub fn run() {
             ollama_list_models
         ])
         .run(tauri::generate_context!())
-        .expect("error while running AI Slop Cleaner");
+        .expect("error while running AntiSlop Studio");
 }

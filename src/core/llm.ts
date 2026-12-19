@@ -3,38 +3,44 @@ import {
   CleanMode,
   CleanerResult,
   CustomRule,
+  GrammarMode,
+  GrammarResult,
+  Intensity,
   Language,
   ProviderPreset,
-  Strictness,
+  RewriteResult,
+  RewriteStyle,
 } from './types';
-import { buildSystemPrompt, buildUserPrompt } from './prompts';
-import { parseCleanerJson } from './jsonParser';
 import {
-  computeSlopScore,
-  computeTextMetrics,
-} from './metrics';
+  buildCleanerSystemPrompt,
+  buildGrammarSystemPrompt,
+  buildHumanizerSystemPrompt,
+  buildUserPrompt,
+} from './prompts';
+import { parseCleanerJson, parseGrammarJson, parseHumanizerJson } from './jsonParser';
+import { computeSlopScore, computeTextMetrics } from './metrics';
+import { analyzeTextLocal } from './analyzer';
 import { scanSlopRules } from './slopRules';
+import { ensureProseParagraphs } from './localCleaner';
 
 export const PROVIDER_PRESETS: ProviderPreset[] = [
   {
     id: 'ollama',
-    name: 'Ollama (Local Offline)',
+    name: 'Ollama (Local)',
     baseUrl: 'http://localhost:11434/v1',
     defaultModel: 'qwen2.5:7b',
     suggestedModels: ['qwen2.5:7b', 'qwen3:8b', 'llama3.2:latest', 'deepseek-r1:8b', 'gemma3:4b'],
     isLocal: true,
     keyRequired: false,
-    docsUrl: 'https://ollama.com/',
   },
   {
     id: 'lmstudio',
-    name: 'LM Studio (Local)',
+    name: 'LM Studio',
     baseUrl: 'http://localhost:1234/v1',
     defaultModel: 'local-model',
     suggestedModels: ['local-model'],
     isLocal: true,
     keyRequired: false,
-    docsUrl: 'https://lmstudio.ai/',
   },
   {
     id: 'deepseek',
@@ -44,7 +50,6 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     suggestedModels: ['deepseek-chat', 'deepseek-reasoner'],
     isLocal: false,
     keyRequired: true,
-    docsUrl: 'https://platform.deepseek.com/',
   },
   {
     id: 'openai',
@@ -54,37 +59,33 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     suggestedModels: ['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-4o'],
     isLocal: false,
     keyRequired: true,
-    docsUrl: 'https://platform.openai.com/',
   },
   {
     id: 'gemini',
-    name: 'Gemini (OpenAI-compat)',
+    name: 'Gemini API',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
     defaultModel: 'gemini-2.5-flash',
     suggestedModels: ['gemini-2.5-flash', 'gemini-2.5-pro'],
     isLocal: false,
     keyRequired: true,
-    docsUrl: 'https://aistudio.google.com/',
   },
   {
     id: 'openrouter',
     name: 'OpenRouter',
     baseUrl: 'https://openrouter.ai/api/v1',
     defaultModel: 'deepseek/deepseek-chat-v3-0324:free',
-    suggestedModels: ['deepseek/deepseek-chat-v3-0324:free', 'openai/gpt-4o-mini', 'anthropic/claude-3.5-haiku'],
+    suggestedModels: ['deepseek/deepseek-chat-v3-0324:free', 'openai/gpt-4o-mini'],
     isLocal: false,
     keyRequired: true,
-    docsUrl: 'https://openrouter.ai/',
   },
   {
     id: 'siliconflow',
-    name: 'SiliconFlow (硅基流动)',
+    name: 'SiliconFlow',
     baseUrl: 'https://api.siliconflow.cn/v1',
     defaultModel: 'Qwen/Qwen2.5-7B-Instruct',
-    suggestedModels: ['Qwen/Qwen2.5-7B-Instruct', 'deepseek-ai/DeepSeek-V3', 'Qwen/Qwen3-8B'],
+    suggestedModels: ['Qwen/Qwen2.5-7B-Instruct', 'deepseek-ai/DeepSeek-V3'],
     isLocal: false,
     keyRequired: true,
-    docsUrl: 'https://cloud.siliconflow.cn/',
   },
   {
     id: 'custom',
@@ -97,10 +98,6 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   },
 ];
 
-/**
- * Detects whether the app is running inside the Tauri v2 desktop shell.
- * Inside Tauri, requests route through the native Rust proxy command to eliminate WebView CORS errors.
- */
 export function isTauriRuntime(): boolean {
   return (
     typeof window !== 'undefined' &&
@@ -133,19 +130,14 @@ export function canUseLlmConfig(config: ApiConfig): boolean {
 }
 
 interface ChatResponseBody {
-  choices?: Array<{
-    message?: {
-      content?: string | Array<{ text?: string }>;
-    };
-  }>;
-  error?: { message?: string } | string;
+  choices?: Array<{ message?: { content?: string | Array<{ text?: string }> } }>;
 }
 
 function extractMessageContent(data: ChatResponseBody): string {
   const content = data?.choices?.[0]?.message?.content;
   if (typeof content === 'string') return content;
   if (Array.isArray(content)) {
-    return content.map((part) => (typeof part?.text === 'string' ? part.text : '')).join('');
+    return content.map((p) => (typeof p?.text === 'string' ? p.text : '')).join('');
   }
   return '';
 }
@@ -153,13 +145,13 @@ function extractMessageContent(data: ChatResponseBody): string {
 async function postChatCompletion(
   config: ApiConfig,
   messages: Array<{ role: string; content: string }>,
-  signal?: AbortSignal
+  temperatureOverride?: number
 ): Promise<string> {
   const endpoint = `${normalizeBaseUrl(config.baseUrl)}/chat/completions`;
   const payload = {
     model: config.model.trim(),
     messages,
-    temperature: config.temperature ?? 0.2,
+    temperature: temperatureOverride ?? config.temperature ?? 0.25,
     max_tokens: config.maxTokens ?? 2048,
   };
 
@@ -177,110 +169,161 @@ async function postChatCompletion(
     return content;
   }
 
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-  };
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   const key = config.apiKey.trim();
-  if (key) {
-    headers.Authorization = `Bearer ${key}`;
-  }
+  if (key) headers.Authorization = `Bearer ${key}`;
 
   const resp = await fetch(endpoint, {
     method: 'POST',
     headers,
     body: JSON.stringify(payload),
-    signal,
   });
 
   if (!resp.ok) {
-    let detail = '';
+    let detail = resp.statusText;
     try {
-      const errBody = await resp.text();
-      detail = errBody.slice(0, 260);
+      detail = (await resp.text()).slice(0, 260);
     } catch {
-      detail = resp.statusText;
+      // ignore
     }
     throw new Error(`HTTP ${resp.status}: ${detail}`);
   }
 
   const data = (await resp.json()) as ChatResponseBody;
   const content = extractMessageContent(data);
-  if (!content) {
-    throw new Error('Model returned an empty response.');
-  }
+  if (!content) throw new Error('Model returned an empty response.');
   return content;
 }
 
-export async function runLlmCleaner(
+export async function runCleanerLlm(
   text: string,
   lang: Language,
   mode: CleanMode,
-  strictness: Strictness,
   config: ApiConfig,
-  options?: { signal?: AbortSignal; customRules?: CustomRule[]; whitelist?: string[] }
+  options?: { customRules?: CustomRule[]; whitelist?: string[] }
 ): Promise<CleanerResult> {
   const started = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  const systemPrompt = buildSystemPrompt(lang, mode, strictness);
-  const userPrompt = buildUserPrompt(text, lang);
+  const rawContent = await postChatCompletion(config, [
+    { role: 'system', content: buildCleanerSystemPrompt(lang, mode) },
+    { role: 'user', content: buildUserPrompt(text, lang) },
+  ]);
 
-  const rawContent = await postChatCompletion(
-    config,
-    [
-      { role: 'system', content: systemPrompt },
-      { role: 'user', content: userPrompt },
-    ],
-    options?.signal
-  );
+  const parsed = parseCleanerJson(rawContent, lang);
+  // Deterministic guardrail: prevent LLM from slipping bullet lists into article modes!
+  const cleanedText =
+    mode === 'skeleton'
+      ? parsed.cleaned_text
+      : ensureProseParagraphs(parsed.cleaned_text || text, lang);
 
-  const result = parseCleanerJson(rawContent, lang);
   const metricsBefore = computeTextMetrics(text, lang);
-  const metricsAfter = computeTextMetrics(result.cleaned_text || text, lang);
-
-  // Compute category breakdown combining LLM issues so the radar/bars stay populated
+  const metricsAfter = computeTextMetrics(cleanedText, lang);
   const localMatches = scanSlopRules(text, lang, {
     customRules: options?.customRules,
     whitelist: options?.whitelist,
   });
-  const breakdownSource =
-    result.issues.length > 0
-      ? computeSlopScore([], result.issues, metricsBefore).breakdown
+  const breakdown =
+    parsed.issues.length > 0
+      ? computeSlopScore([], parsed.issues, metricsBefore).breakdown
       : computeSlopScore(localMatches, [], metricsBefore).breakdown;
 
-  // Match quotes back to character offsets in source for jump-to-highlight
-  const locatedIssues = result.issues.map((issue) => {
+  const locatedIssues = parsed.issues.map((issue) => {
     if (!issue.quote) return issue;
     const idx = text.indexOf(issue.quote);
-    if (idx >= 0) {
-      return { ...issue, start: idx, end: idx + issue.quote.length };
-    }
-    return issue;
+    return idx >= 0 ? { ...issue, start: idx, end: idx + issue.quote.length } : issue;
   });
 
   const ended = typeof performance !== 'undefined' ? performance.now() : Date.now();
-
   return {
-    ...result,
+    ...parsed,
+    cleaned_text: cleanedText,
     issues: locatedIssues,
     engine: 'llm',
     mode,
-    strictness,
     language: lang,
     model: config.model.trim(),
     latencyMs: Math.max(1, Math.round(ended - started)),
-    category_breakdown: breakdownSource,
+    category_breakdown: breakdown,
     metrics_before: metricsBefore,
     metrics_after: metricsAfter,
   };
 }
 
-/**
- * Fetches installed Ollama models from /api/tags (via Rust proxy in Tauri or fetch in browser).
- */
+export async function runHumanizerLlm(
+  text: string,
+  lang: Language,
+  style: RewriteStyle,
+  intensity: Intensity,
+  config: ApiConfig
+): Promise<RewriteResult> {
+  const started = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  // Slightly warmer temperature helps break repetitive phrasing
+  const temp = intensity === 'deep' ? 0.65 : intensity === 'balanced' ? 0.45 : 0.25;
+  const rawContent = await postChatCompletion(
+    config,
+    [
+      { role: 'system', content: buildHumanizerSystemPrompt(lang, style, intensity) },
+      { role: 'user', content: buildUserPrompt(text, lang) },
+    ],
+    temp
+  );
+
+  const parsed = parseHumanizerJson(rawContent, lang);
+  const ended = typeof performance !== 'undefined' ? performance.now() : Date.now();
+
+  return {
+    ...parsed,
+    engine: 'llm',
+    style,
+    intensity,
+    language: lang,
+    model: config.model.trim(),
+    latencyMs: Math.max(1, Math.round(ended - started)),
+    metrics_before: analyzeTextLocal(text, lang),
+    metrics_after: analyzeTextLocal(parsed.rewritten_text, lang),
+  };
+}
+
+export async function runGrammarLlm(
+  text: string,
+  lang: Language,
+  mode: GrammarMode,
+  config: ApiConfig
+): Promise<GrammarResult> {
+  const started = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const rawContent = await postChatCompletion(
+    config,
+    [
+      { role: 'system', content: buildGrammarSystemPrompt(lang, mode) },
+      { role: 'user', content: buildUserPrompt(text, lang) },
+    ],
+    0.1
+  );
+
+  const parsed = parseGrammarJson(rawContent, lang, text);
+  const located = parsed.issues
+    .filter((i) => (mode === 'strict' ? i.severity !== 'style' : true))
+    .map((issue) => {
+      if (!issue.original) return issue;
+      const idx = text.indexOf(issue.original);
+      return idx >= 0 ? { ...issue, start: idx, end: idx + issue.original.length } : issue;
+    });
+
+  const ended = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  return {
+    ...parsed,
+    issues: located,
+    engine: 'llm',
+    mode,
+    language: lang,
+    model: config.model.trim(),
+    latencyMs: Math.max(1, Math.round(ended - started)),
+  };
+}
+
 export async function listOllamaModels(baseUrl = 'http://localhost:11434/v1'): Promise<string[]> {
   let origin = 'http://localhost:11434';
   try {
-    const parsed = new URL(baseUrl);
-    origin = parsed.origin;
+    origin = new URL(baseUrl).origin;
   } catch {
     // keep default
   }
@@ -300,9 +343,6 @@ export async function listOllamaModels(baseUrl = 'http://localhost:11434/v1'): P
   return (data.models ?? []).map((m) => m.name ?? '').filter(Boolean);
 }
 
-/**
- * Probes connectivity & latency to the configured OpenAI-compatible endpoint.
- */
 export async function testEndpointConnection(
   config: ApiConfig
 ): Promise<{ ok: boolean; latencyMs: number; message: string }> {
@@ -311,20 +351,17 @@ export async function testEndpointConnection(
     const reply = await postChatCompletion(config, [
       { role: 'system', content: 'Respond with exactly: OK' },
       { role: 'user', content: 'ping' },
-    ]);
-    const latencyMs = Math.max(1, Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - started));
-    return {
-      ok: true,
-      latencyMs,
-      message: reply.trim().slice(0, 60) || 'OK',
-    };
+    ], 0);
+    const latencyMs = Math.max(
+      1,
+      Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - started)
+    );
+    return { ok: true, latencyMs, message: reply.trim().slice(0, 60) || 'OK' };
   } catch (err) {
-    const latencyMs = Math.max(1, Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - started));
-    const msg = err instanceof Error ? err.message : String(err);
-    return {
-      ok: false,
-      latencyMs,
-      message: msg,
-    };
+    const latencyMs = Math.max(
+      1,
+      Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - started)
+    );
+    return { ok: false, latencyMs, message: err instanceof Error ? err.message : String(err) };
   }
 }

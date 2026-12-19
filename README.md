@@ -1,120 +1,63 @@
-# AI Slop Cleaner
+# AntiSlop Studio
 
 **[中文文档 (README.zh-CN.md)](./README.zh-CN.md)**
 
-A **local-first, bilingual (EN/ZH) desktop & web utility** built with **Tauri v2 + Vite + React + TypeScript + Tailwind CSS**.
+A calm, **local-first, bilingual (EN/ZH) desktop writing suite** built with **Tauri v2 + Vite + React + TypeScript + Tailwind CSS**.
 
-Paste any verbose, sycophantic, AI-flavored text ("sounds right, says nothing"). **AI Slop Cleaner** detects fluff across 6 diagnostic dimensions, strips the noise, and distills the content into a high-density **Information Skeleton** (`Core Conclusion` + `Verifiable Facts` + `Assumptions & Evidence Gaps`).
+AntiSlop Studio unifies three complementary tools behind a single editorial sidebar and connected pipeline:
 
-> Works **100% offline with zero API keys** via its built-in deterministic rule & algorithm engine — or connect to **local Ollama** / any OpenAI-compatible endpoint (LM Studio, DeepSeek, OpenAI, Gemini, OpenRouter, SiliconFlow) for semantic rewriting.
+1. **Slop Cleaner** — Strips pleasantries, buzzwords, repetition, and filler while **preserving natural prose paragraphs** by default (`Keep Article` / `Tight Essay` / `Skeleton`).
+2. **Humanizer** — Pairs **local statistical diagnostics** (sentence-length burstiness σ & CV, connector density, lexical diversity, paragraph symmetry, flagged AI markers) with rhythm-aware rewriting (`Academic` / `Casual` / `Professional`).
+3. **Grammar Check** — Proofreads spelling/typos, CJK/English punctuation & spacing, agreement errors, collocations, and awkward/Chinglish phrasing (`Strict Fix` / `With Polish`) with individual `Apply / Ignore` cards.
 
-![AI Slop Cleaner Preview](./docs/preview.png)
+> **Works 100% offline with zero API keys** via deterministic local engines for all three modules — or connect **local Ollama** / any OpenAI-compatible endpoint (LM Studio, DeepSeek, OpenAI, Gemini, OpenRouter, SiliconFlow) for semantic rewriting. Inside Tauri desktop builds, requests route through a native Rust HTTP proxy (`reqwest` + `rustls-tls`) to avoid WebView CORS errors.
 
----
+![AntiSlop Studio Preview](./docs/preview.png)
 
-## Features
-
-- **Dual Runtime (Desktop & Web)**:
-  - **Tauri v2 Desktop App** (`1280×800`, min `900×640`) with native Rust `reqwest` (`rustls-tls`) proxy commands (`llm_chat_completion`, `ollama_list_models`) so Ollama and cloud APIs run **without WebView CORS issues**.
-  - Runs identically as a zero-backend static web app with automatic browser `fetch()` fallback.
-- **Zero-API Offline Engine (`<10ms`)**:
-  - Real rule-based clause/sentence stripping with 3 strictness presets: **Gentle**, **Balanced**, **Ruthless**.
-  - Heuristic skeleton extractor + automated follow-up questions when evidence/numbers are missing.
-  - Interactive **Ignore / Restore** per issue with live re-scoring.
-- **140+ Bilingual Rules & Structural Algorithms**:
-  - **6 categories**: `opening_closing_fluff`, `transition_cliche`, `empty_claim`, `hedging`, `repetition`, and `structural_tell`.
-  - **75+ Chinese + 75+ English** curated regex rules with non-overlapping interval merging.
-  - Algorithmic **Jaccard repetition detection**, **sentence-length burstiness (CV)** cadence metric, **bold-lead bullet** spam detector, and **em-dash overload** detector (`>= 3`).
-  - **Custom Rules (plain & regex)** with JSON import/export + **Whitelist protection**.
-- **4 Cleaning Modes**:
-  - `Trim Fluff` · `Skeleton` · `Humanize` · `Action Brief`
-- **Multi-Provider LLM Workbench**:
-  - Multiple saved profiles & 8 presets: **Ollama**, **LM Studio**, **DeepSeek**, **OpenAI**, **Gemini (OpenAI-compat)**, **OpenRouter**, **SiliconFlow**, **Custom**.
-  - One-click **Detect Ollama Models** (`/api/tags`) and **Test Connection** latency probe.
-  - Optional **session-only API keys** (keeps cloud keys out of `localStorage`).
-  - Fault-tolerant JSON parser: strips `<think>...</think>` reasoning tags (DeepSeek-R1 / Qwen3), strips markdown fences, extracts outermost balanced JSON, repairs trailing commas, and clamps scores safely.
-- **Rich Inspection & Workflows**:
-  - **SVG Slop Score Gauge (0–100)** + 6-dimension breakdown bars + CJK-aware word/char metrics.
-  - **Live Highlight View** with category filter pills, hover inspector, and click-to-sync issue list.
-  - **CJK-aware Diff Viewer**: `diffChars` for Chinese, `diffWordsWithSpace` for English — toggle **Inline** or **Split Side-by-Side**.
-  - **Editable Output** + **Re-clean** iterative pass.
-  - **Local History Drawer** (search, pin, up to 50 entries), **Batch Queue** (multi-snippet & multi-file upload + combined Markdown export), **Command Palette (`Ctrl/Cmd+K`)**, **Drag & Drop import**, **Dark/Light themes**, and **Markdown / HTML / TXT / JSON exports**.
-- **8 Built-in Bilingual Demos** (4 ZH + 4 EN) so you can explore every view immediately with no setup.
+> **Honest note on scores:** Both the Slop Score and the Humanizer's Rhythm Risk estimate are transparent **local statistical heuristics** (sentence variance, marker hits, connector density) designed to help improve writing flow and information density. They are **not** official scores from any commercial AI detector.
 
 ---
 
-## Architecture
+## Key Features
 
-```text
-ai-slop-cleaner/
-├── src-tauri/                  # Tauri v2 Rust backend (CORS-free HTTP proxy & Ollama discovery)
-│   ├── src/lib.rs              # llm_chat_completion & ollama_list_models commands
-│   ├── capabilities/default.json
-│   ├── icons/                  # PNG, ICO, ICNS app icons
-│   ├── Cargo.toml
-│   └── tauri.conf.json
-├── src/
-│   ├── core/
-│   │   ├── types.ts            # Shared TypeScript interfaces
-│   │   ├── slopRules.ts        # 140+ ZH/EN rules, custom rules, whitelist, overlap resolver
-│   │   ├── metrics.ts          # CJK-aware counting, burstiness CV, repetition & structural tells
-│   │   ├── localCleaner.ts     # Instant deterministic offline cleaning engine
-│   │   ├── prompts.ts          # Bilingual dynamic system prompts for 4 modes
-│   │   ├── jsonParser.ts       # Fault-tolerant LLM JSON extractor & schema clamping
-│   │   ├── llm.ts              # Dual-transport client (Tauri proxy / fetch), presets, health check
-│   │   ├── diff.ts             # CJK-aware diff helpers
-│   │   ├── export.ts           # Markdown, printable HTML, batch MD & download helpers
-│   │   ├── storage.ts          # Safe localStorage persistence (optional session-only keys)
-│   │   └── examples.ts         # 4 ZH + 4 EN built-in demos
-│   ├── i18n/                   # Auto-detected EN / ZH translations
-│   └── components/             # Modular UI panels, modals, diff viewer, gauge, palette
-├── tests/                      # Vitest unit tests
-├── docs/SPEC_OPTIMIZATION.md   # Audit & upgrades vs. original v0.1 proposal
-└── docs/ci-and-release.yml.template # Ready-to-enable GitHub Actions CI + Tauri matrix
-```
+- **Unified Cross-Module Pipeline**: Pass edited text directly between **Slop Cleaner → Humanizer → Grammar Check** in one click without losing your draft.
+- **Prose-Preserving Slop Cleaner**: Enforces cohesive paragraphs in `Keep Article` and `Tight Essay` modes (both via System Prompt constraints and deterministic post-processing `ensureProseParagraphs`). Only `Skeleton` mode emits structured bullet/heading summaries.
+- **Local Statistical Analyzer (`analyzer.ts`)**: Abbreviation- and decimal-safe sentence splitting (`Dr.`, `e.g.`, `v2.1`, CJK punctuation), Burstiness (`σ` & `CV`), connector density, lexical diversity, paragraph symmetry, and side-by-side **Before → After** numeric deltas.
+- **Copy-Editing Precision (`Grammar Check`)**: `Strict Fix` mode leaves clean prose untouched instead of inventing edits. Toggle individual `original → corrected` cards to update the final text and Diff live.
+- **Warm Editorial UI**: Warm Paper Light (default) and Warm Espresso Dark themes with serif headings, tabular numerals, hairline split sheets, and zero visual clutter.
+- **Bilingual (`中 / EN`)**: Instant UI, rule dictionary, analyzer lexicon, demos (12 built-in: 2 ZH + 2 EN per module), and prompt switching.
+- **Desktop & Power Tools**: Custom rules (plain/regex, JSON import/export) + whitelist, saved multi-provider profiles, Ollama model auto-detection, session-only API key option, cross-module local history drawer (max 60, pinned/searchable), `Ctrl/Cmd+K` command palette, drag-and-drop file import, and Markdown/TXT exports.
 
 ---
 
-## Getting Started
-
-### Web / Frontend Development
+## Development & Desktop Build
 
 ```bash
 npm install
-npm run dev      # Dev server at http://localhost:1420
-npm test         # Run Vitest unit tests
-npm run lint     # TypeScript typecheck (tsc --noEmit)
-npm run build    # Production bundle in dist/
+npm run dev          # http://localhost:1420
+npm test             # Vitest unit tests (30 tests across 7 files)
+npm run lint         # TypeScript check (tsc --noEmit)
+npm run build        # Production web bundle
 ```
 
-### Desktop App (Tauri v2)
+### Tauri v2 Desktop App
 
-Requires [Rust](https://rustup.rs/) and platform WebView prerequisites ([Tauri v2 Prerequisites](https://v2.tauri.app/start/prerequisites/)).
+Requires [Rust](https://rustup.rs/) and platform prerequisites ([Tauri v2 Prerequisites](https://v2.tauri.app/start/prerequisites/)):
 
 ```bash
-npm run tauri:dev    # Launch native desktop window
-npm run tauri:build  # Package .msi/.exe (Windows), .dmg (macOS), .deb/.AppImage (Linux)
+npm run tauri:dev    # Native desktop window (1320×840, min 960×660)
+npm run tauri:build  # Package .msi/.exe, .dmg, .deb/.AppImage
 ```
 
-### Pre-built Installers (GitHub Actions)
+A cross-platform GitHub Actions CI & desktop release workflow template is included at [`docs/ci-and-release.yml.template`](./docs/ci-and-release.yml.template) — copy it to `.github/workflows/ci-and-release.yml` (via GitHub UI or after running `gh auth refresh -s workflow`) to build installers in the cloud.
 
-A ready-to-use cross-platform CI & Tauri v2 desktop release workflow template is provided at [`docs/ci-and-release.yml.template`](./docs/ci-and-release.yml.template). To enable automated builds across `windows-latest`, `ubuntu-22.04`, and `macos-latest`, copy it to `.github/workflows/ci-and-release.yml` (directly on GitHub or after granting the `workflow` token scope via `gh auth refresh -s workflow`).
+### Using Local Ollama
 
-### Using Local Ollama (100% Offline)
+```bash
+ollama pull qwen2.5:7b
+```
 
-1. Install [Ollama](https://ollama.com/) and pull a model:
-   ```bash
-   ollama pull qwen2.5:7b
-   ```
-2. Open **Settings → LLM & Endpoints → Ollama (Local Offline)**.
-3. Click **Detect Ollama Models**, then **Test Connection**, and save.
-4. API Key can be left blank or set to `ollama`.
-
----
-
-## Optimization Notes
-
-See [`docs/SPEC_OPTIMIZATION.md`](./docs/SPEC_OPTIMIZATION.md) for the detailed comparison between the initial v0.1 Gemini proposal and the v0.2 implementation.
+Open **Settings → LLM & Endpoints → Ollama (Local)**, click **Detect Ollama Models**, test connection, and save. API Key can be blank or `ollama`.
 
 ## License
 

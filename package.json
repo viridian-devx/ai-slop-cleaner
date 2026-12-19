@@ -1,8 +1,8 @@
 {
-  "name": "ai-slop-cleaner",
+  "name": "antislop-studio",
   "private": true,
-  "version": "0.2.0",
-  "description": "Local-first bilingual (EN/ZH) desktop & web tool that detects, strips, and distills AI-generated fluff into high-density information skeletons.",
+  "version": "1.0.0",
+  "description": "AntiSlop Studio — local-first bilingual (EN/ZH) desktop writing suite integrating Slop Cleaner, Humanizer, and Grammar Checker.",
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -1,9 +1,7 @@
 export type Language = 'zh' | 'en';
-export type Theme = 'dark' | 'light';
-
-export type CleanMode = 'trim' | 'skeleton' | 'humanize' | 'bullet_brief';
+export type Theme = 'light' | 'dark';
+export type ActiveModule = 'cleaner' | 'humanizer' | 'grammar';
 export type EngineMode = 'auto' | 'local' | 'llm';
-export type Strictness = 'gentle' | 'balanced' | 'ruthless';
 
 export type SlopCategory =
   | 'opening_closing_fluff'
@@ -14,6 +12,7 @@ export type SlopCategory =
   | 'structural_tell';
 
 export type SlopSeverity = 1 | 2 | 3;
+export type Strictness = 'gentle' | 'balanced' | 'ruthless';
 
 export const SLOP_CATEGORIES: SlopCategory[] = [
   'opening_closing_fluff',
@@ -43,9 +42,7 @@ export interface SlopRule {
   pattern: RegExp;
   reason: string;
   replacement?: string;
-  /** Minimum strictness required to strip/rewrite automatically in local mode */
-  stripAt?: Strictness;
-  /** Strip the entire clause/sentence containing this match when cleaning */
+  stripAt?: 'gentle' | 'balanced' | 'ruthless';
   stripMode?: 'phrase' | 'sentence' | 'keep_flag';
 }
 
@@ -71,7 +68,7 @@ export interface RuleMatch {
   start: number;
   end: number;
   replacement?: string;
-  stripAt?: Strictness;
+  stripAt?: 'gentle' | 'balanced' | 'ruthless';
   stripMode?: 'phrase' | 'sentence' | 'keep_flag';
   isCustom?: boolean;
 }
@@ -83,10 +80,8 @@ export interface TextMetrics {
   sentences: number;
   paragraphs: number;
   avgSentenceWords: number;
-  /** Coefficient of variation of sentence lengths; lower values look more robotic */
   burstinessCV: number;
   concreteFactCount: number;
-  /** Concrete signals per 100 word-equivalents (0-100 scale) */
   infoDensity: number;
   emDashCount: number;
   boldLeadBulletCount: number;
@@ -103,6 +98,14 @@ export type CategoryBreakdown = Record<
   }
 >;
 
+// ---------- Module 1: Slop Cleaner ----------
+/**
+ * article: Keep complete, flowing, human-readable prose paragraphs (NO bullet lists!).
+ * concise_article: Tighter compression while preserving natural article paragraphs.
+ * skeleton: Explicit structured summary (Conclusion + Facts + Gaps).
+ */
+export type CleanMode = 'article' | 'concise_article' | 'skeleton';
+
 export interface InformationSkeleton {
   core_conclusion: string;
   key_facts: string[];
@@ -115,10 +118,8 @@ export interface CleanerResult {
   cleaned_text: string;
   skeleton: InformationSkeleton;
   issues: SlopIssue[];
-  // Enriched v0.2 metadata
   engine?: 'local' | 'llm' | 'demo';
   mode?: CleanMode;
-  strictness?: Strictness;
   language?: Language;
   model?: string;
   latencyMs?: number;
@@ -126,9 +127,89 @@ export interface CleanerResult {
   metrics_before?: TextMetrics;
   metrics_after?: TextMetrics;
   follow_up_questions?: string[];
-  warnings?: string[];
 }
 
+// ---------- Module 2: Humanizer ----------
+export type RewriteStyle = 'academic' | 'casual' | 'professional';
+export type Intensity = 'light' | 'balanced' | 'deep';
+
+export interface LocalMetrics {
+  /** Heuristic 0-100 writing-rhythm estimate — NOT an official commercial detector score */
+  ai_risk_score: number;
+  avg_sentence_len: number;
+  /** Standard deviation of sentence lengths (higher = richer rhythm) */
+  burstiness: number;
+  /** Coefficient of variation (std / mean) */
+  burstiness_cv: number;
+  /** Paragraph length symmetry (0-100, higher = suspiciously uniform) */
+  paragraph_symmetry: number;
+  /** Unique-word lexical diversity ratio (0-1) */
+  lexical_diversity: number;
+  /** Connector / transition word rate per 100 words */
+  connector_density: number;
+  flagged_words: string[];
+  sentence_count: number;
+  word_count: number;
+}
+
+export interface RewriteResult {
+  rewritten_text: string;
+  changes_summary: string[];
+  preserved_facts_note: string;
+  engine?: 'local' | 'llm' | 'demo';
+  style?: RewriteStyle;
+  intensity?: Intensity;
+  language?: Language;
+  model?: string;
+  latencyMs?: number;
+  metrics_before?: LocalMetrics;
+  metrics_after?: LocalMetrics;
+}
+
+// ---------- Module 3: Grammar Checker ----------
+export type GrammarSeverity = 'error' | 'warning' | 'style';
+export type GrammarMode = 'strict' | 'polish';
+
+export type GrammarCategory =
+  | 'spelling_typo'
+  | 'punctuation'
+  | 'grammar_structure'
+  | 'word_choice'
+  | 'awkward_expression';
+
+export const GRAMMAR_CATEGORIES: GrammarCategory[] = [
+  'spelling_typo',
+  'punctuation',
+  'grammar_structure',
+  'word_choice',
+  'awkward_expression',
+];
+
+export interface GrammarIssue {
+  id: string;
+  severity: GrammarSeverity;
+  category: GrammarCategory;
+  original: string;
+  corrected: string;
+  explanation: string;
+  start?: number;
+  end?: number;
+  source?: 'rule' | 'llm';
+}
+
+export interface GrammarResult {
+  score: number;
+  summary: string;
+  corrected_text: string;
+  issues: GrammarIssue[];
+  engine?: 'local' | 'llm' | 'demo';
+  mode?: GrammarMode;
+  language?: Language;
+  model?: string;
+  latencyMs?: number;
+}
+
+// ---------- Shared Config / History / Diff ----------
 export interface ApiConfig {
   baseUrl: string;
   apiKey: string;
@@ -155,7 +236,6 @@ export interface ProviderPreset {
   suggestedModels: string[];
   isLocal: boolean;
   keyRequired: boolean;
-  docsUrl?: string;
 }
 
 export interface ApiProfile {
@@ -169,7 +249,6 @@ export interface AppSettings {
   profiles: ApiProfile[];
   activeProfileId: string;
   engineMode: EngineMode;
-  strictness: Strictness;
   sessionOnlyKeys: boolean;
   customRules: CustomRule[];
   whitelist: string[];
@@ -177,35 +256,47 @@ export interface AppSettings {
 
 export interface HistoryEntry {
   id: string;
+  module: ActiveModule;
   timestamp: number;
   title: string;
   language: Language;
-  mode: CleanMode;
   engine: 'local' | 'llm' | 'demo';
-  slopScore: number;
-  compressionPct: number;
+  primaryMetric: number;
   inputText: string;
-  result: CleanerResult;
+  cleanerResult?: CleanerResult;
+  humanizerResult?: RewriteResult;
+  grammarResult?: GrammarResult;
   pinned?: boolean;
 }
 
-export interface BuiltinExample {
+export interface CleanerExample {
   id: string;
   lang: Language;
-  tag: string;
   title: string;
   subtitle: string;
   input: string;
+  mode: CleanMode;
   result: CleanerResult;
 }
 
-export interface BatchItem {
+export interface HumanizerExample {
   id: string;
-  label: string;
+  lang: Language;
+  title: string;
+  subtitle: string;
+  style: RewriteStyle;
   input: string;
-  status: 'pending' | 'running' | 'done' | 'error';
-  result?: CleanerResult;
-  error?: string;
+  result: RewriteResult;
+}
+
+export interface GrammarExample {
+  id: string;
+  lang: Language;
+  title: string;
+  subtitle: string;
+  mode: GrammarMode;
+  input: string;
+  result: GrammarResult;
 }
 
 export interface DiffToken {

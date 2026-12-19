@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "AI Slop Cleaner",
-  "version": "0.2.0",
-  "identifier": "io.github.ericgui1.aislopcleaner",
+  "productName": "AntiSlop Studio",
+  "version": "1.0.0",
+  "identifier": "io.github.ericgui1.antislopstudio",
   "build": {
     "beforeDevCommand": "npm run dev",
     "beforeBuildCommand": "npm run build",
@@ -12,11 +12,11 @@
   "app": {
     "windows": [
       {
-        "title": "AI Slop Cleaner",
-        "width": 1280,
-        "height": 800,
-        "minWidth": 900,
-        "minHeight": 640,
+        "title": "AntiSlop Studio",
+        "width": 1320,
+        "height": 840,
+        "minWidth": 960,
+        "minHeight": 660,
         "resizable": true,
         "center": true
       }

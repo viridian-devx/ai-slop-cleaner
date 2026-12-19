@@ -1,88 +1,62 @@
-# AI Slop Cleaner（AI 输出去噪器）
+# AntiSlop Studio（写作净化工作台）
 
 **[English README (README.md)](./README.md)**
 
-基于 **Tauri v2 + Vite + React + TypeScript + Tailwind CSS** 构建的**本地优先、中英文双语桌面与 Web 工具**。
+基于 **Tauri v2 + Vite + React + TypeScript + Tailwind CSS** 构建的**本地优先、中英文双语桌面写作工具箱**。
 
-粘贴任何一段“AI 味重、正确但废话连篇”的文本，软件会自动识别客套开场、机械过渡、无数据支撑的黑话大词、和稀泥与车轱辘话，将其剥离并蒸馏为高信息密度的 **信息骨架**（核心结论 + 可证伪事实 + 隐含假设与缺口）。
+在统一的左侧导航栏与纸墨编辑风界面下，集成三个互补模块并支持一键串联流转：
 
-> **零门槛离线可用**：不填 API Key、不装 Ollama 也能用内置规则与算法引擎秒级去噪；也可连接本地 **Ollama** 或任意 OpenAI 兼容端点（LM Studio、DeepSeek、OpenAI、Gemini、OpenRouter、硅基流动）做语义级重写。
+1. **文章去噪器（Slop Cleaner）**：剔除客套开场、鸡汤收尾、机械过渡与黑话。默认「保留文章感」与「紧致短文」模式**严禁拆成干巴巴的要点列表**，输出依然是连贯自然的文章段落；仅在主动选择「提取骨架」时生成结构化摘要。
+2. **降 AI 率重构（Humanizer）**：先在纯本地计算**句长波动度 σ（Burstiness）**、**平均句长**、**连接词密度**、**词汇丰富度**与**高频模板词**，再结合风格预设（学术严谨 / 自然口语 / 职场平实）打破机械节奏，并展示 **Before → After** 数值对比。
+3. **语法与表达校对（Grammar Check）**：检查错别字、中英文标点混用、主谓搭配、语病与翻译腔/中式英语，提供「严格纠错 / 含表达润色」两档模式，支持逐条 **采纳 / 忽略** 并实时更新修正正文与 Diff。
 
-![AI Slop Cleaner 界面预览](./docs/preview.png)
+> **零 API Key 离线可用**：三个模块均内置纯本地确定性引擎，无需联网即可体验完整功能；也可连接本地 **Ollama** 或任意 OpenAI 兼容端点（LM Studio、DeepSeek、OpenAI、Gemini、OpenRouter、硅基流动）做深度改写。Tauri 桌面版通过 Rust 原生 HTTP 代理（`reqwest` + `rustls-tls`）彻底规避 WebView CORS 限制。
 
----
+![AntiSlop Studio 界面预览](./docs/preview.png)
 
-## 核心功能
-
-- **桌面端 / Web 双模运行**：
-  - **Tauri v2 轻量桌面端**（默认 `1280×800`，最小 `900×640`）：内置 Rust 原生 `reqwest`（`rustls-tls`）代理命令（`llm_chat_completion`、`ollama_list_models`），**真正免除 WebView CORS 跨域限制**调用本地 Ollama 与云端 API。
-  - 纯浏览器环境自动回退为标准 `fetch()` 模式。
-- **零 API 本地离线引擎（`<10ms`）**：
-  - 内置确定性清洗管线，支持 **轻度 / 均衡 / 狠辣** 三档力度。
-  - 自动提取启发式「信息骨架」并生成针对缺失证据的追问建议。
-  - 问题清单支持逐项 **忽略 / 恢复**，实时重新评分与清洗。
-- **140+ 双语规则与结构算法**：
-  - 覆盖 **6 大维度**：客套开场/收尾、机械过渡/八股、空洞大词/黑话、和稀泥/免责、车轱辘话/重复、AI 结构指纹。
-  - **75+ 中文 + 75+ 英文** 正则规则，支持区间重叠消除。
-  - 算法检测 **Jaccard 重复句**、**句长波动度 CV（Burstiness）**、**密集「加粗标题：」列表模板**、**破折号过度堆砌（≥ 3 个）**。
-  - 支持 **自定义规则（文本/正则 + JSON 导入导出）** 与 **白名单保护词**。
-- **4 种去噪模式**：
-  - `精简去水` · `信息骨架` · `去 AI 味` · `决策简报`
-- **多端点 LLM 工作台**：
-  - 支持多配置方案与 8 个一键预设：**Ollama**、**LM Studio**、**DeepSeek**、**OpenAI**、**Gemini 兼容端点**、**OpenRouter**、**硅基流动**、**自定义**。
-  - 一键 **自动检测 Ollama 模型**（`/api/tags`）与 **测试连接延迟**。
-  - 支持 **仅当前会话保留 API Key**（不写入 `localStorage`）。
-  - 容错 JSON 解析：自动剥离 `<think>...</think>` 思考标签（适配 DeepSeek-R1 / Qwen3）、代码围栏、多余闲聊与尾逗号，并做字段归一化与评分钳制。
-- **交互与效率工具**：
-  - **6 维 SVG 含水量评分环** + 中英文智能字/词统计。
-  - **实时高亮视图**：分类图例点击筛选、悬停诊断提示、与问题清单双向联动跳转。
-  - **CJK 智能 Diff 对比**：中文按字、英文按词对比，支持 **行内对比 / 左右分栏**。
-  - **可编辑正文 + 一键「二次提纯」**。
-  - **本地历史记录抽屉**（搜索、置顶、最多 50 条）、**批量去噪队列**（多段/多文件处理与汇总导出）、**`Ctrl/Cmd+K` 命令面板**、**拖放导入文件**、**深浅双主题**、**Markdown / HTML / TXT / JSON 多格式导出**。
-- **8 个内置双语演示样例**（中/英各 4 个）：周报水分、和稀泥建议、鸡汤/LinkedIn 观点文、空洞产品发布稿。
+> **关于统计指标的坦诚说明**：软件中的「含水量」与「节奏风险估算分」属于基于句长方差、高频词与连接词密度的**本地启发式估算**，主要用于辅助优化写作节奏与信息密度，**并非任何商业 AI 检测器的官方评分**。
 
 ---
 
-## 快速开始
+## 核心亮点
 
-### 前端 / Web 开发
+- **三模块一键流转**：去噪器结果 → `送去降 AI 率` / `送去校对`；降 AI 率结果 → `送去校对` / `去噪`，全程保留你在编辑器中的微调。
+- **保留文章感硬约束**：Prompt 与本地后处理（`ensureProseParagraphs`）双重保护，`保留文章感` 与 `紧致短文` 始终输出流畅自然段。
+- **本地统计特征引擎（`analyzer.ts`）**：兼容中英文标点、小数版本号（`v2.1`）与英文缩写（`Dr.`、`e.g.`）的安全分句，实时输出句长标准差 `σ`、变异系数 `CV`、段落对称度与连接词密度。
+- **克制编辑风 UI**：默认「纸张浅色（Warm Paper）」并配套「墨韵深色（Espresso Dark）」，采用衬线标题、等宽统计数字与单轴细分割线，告别花哨胶囊与仪表盘堆砌。
+- **12 个内置双语演示样例**：三个模块各内置中/英文 2 个样例，打开即用。
+- **实用桌面工具**：自定义规则与白名单（支持 JSON 导入导出）、多配置方案与 Ollama 自动检测、仅当前会话保留 API Key、跨模块本地历史记录（最多 60 条，可筛选/置顶）、`Ctrl/Cmd+K` 命令面板、拖放导入及 Markdown/TXT 导出。
+
+---
+
+## 开发与打包
 
 ```bash
 npm install
-npm run dev      # 启动开发服务器 http://localhost:1420
-npm test         # 运行 Vitest 单元测试
-npm run lint     # TypeScript 类型检查
-npm run build    # 构建生产产物到 dist/
+npm run dev          # 启动本地预览 http://localhost:1420
+npm test             # 运行 Vitest 单元测试（7 个文件，30 条用例）
+npm run lint         # TypeScript 类型检查
+npm run build        # 构建生产产物
 ```
 
 ### Tauri v2 桌面端构建
 
-本地构建需要安装 [Rust](https://rustup.rs/) 及平台依赖（参见 [Tauri v2 官方前置要求](https://v2.tauri.app/start/prerequisites/)）：
+需安装 [Rust](https://rustup.rs/) 与平台依赖（参见 [Tauri v2 官方前置要求](https://v2.tauri.app/start/prerequisites/)）：
 
 ```bash
-npm run tauri:dev    # 启动桌面开发窗口
-npm run tauri:build  # 打包 Windows (.msi/.exe)、macOS (.dmg)、Linux (.deb/.AppImage)
+npm run tauri:dev    # 启动桌面端（默认 1320×840，最小 960×660）
+npm run tauri:build  # 打包 Windows / macOS / Linux 安装包
 ```
 
-### GitHub Actions 云端自动打包
+跨平台 GitHub Actions 构建模板位于 [`docs/ci-and-release.yml.template`](./docs/ci-and-release.yml.template)；将其复制到 `.github/workflows/ci-and-release.yml`（可通过 GitHub 网页端创建，或执行 `gh auth refresh -s workflow` 后推送）即可云端自动编译三端安装包。
 
-仓库已附带跨平台 CI 与 Tauri v2 桌面打包工作流模板：[`docs/ci-and-release.yml.template`](./docs/ci-and-release.yml.template)。将其复制到 `.github/workflows/ci-and-release.yml`（可在 GitHub 网页端直接新建，或执行 `gh auth refresh -s workflow` 后推送），即可自动在 `windows-latest`、`ubuntu-22.04` 与 `macos-latest` 上编译生成跨平台安装包。
+### 本地 Ollama 离线配置
 
-### 配置本地 Ollama（完全离线）
+```bash
+ollama pull qwen2.5:7b
+```
 
-1. 安装 [Ollama](https://ollama.com/) 并拉取模型：
-   ```bash
-   ollama pull qwen2.5:7b
-   ```
-2. 打开右上角 **设置 → 模型与端点 → Ollama (Local Offline)**。
-3. 点击 **自动检测 Ollama 模型** → **测试连接** → **保存配置**。
-4. API Key 可留空或填写 `ollama`。
-
----
-
-## 企划案优化说明
-
-关于相对原始 Gemini v0.1 企划案的缺陷修正与功能升级详情，请查看 [`docs/SPEC_OPTIMIZATION.md`](./docs/SPEC_OPTIMIZATION.md)。
+打开左下角 **设置 → 模型与端点 → Ollama (Local)**，点击 **检测本地 Ollama 模型** 并测试连接即可，API Key 可留空或填 `ollama`。
 
 ## 开源协议
 

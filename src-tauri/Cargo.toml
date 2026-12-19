@@ -1,7 +1,7 @@
 [package]
-name = "ai-slop-cleaner"
-version = "0.2.0"
-description = "Local-first bilingual (EN/ZH) AI output denoiser and information skeleton extractor"
+name = "antislop-studio"
+version = "1.0.0"
+description = "AntiSlop Studio — local-first bilingual (EN/ZH) desktop writing suite (Slop Cleaner, Humanizer, Grammar Checker)"
 authors = ["Eric-gui-1"]
 edition = "2021"
 license = "MIT"

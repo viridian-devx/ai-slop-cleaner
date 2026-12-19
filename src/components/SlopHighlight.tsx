@@ -52,15 +52,15 @@ export const SlopHighlight: React.FC<SlopHighlightProps> = ({
 
   if (!text.trim()) {
     return (
-      <div className="flex h-full items-center justify-center p-6 text-center text-xs text-ink-muted">
-        {t.input.emptyHint}
+      <div className="flex h-full items-center justify-center p-8 text-center text-[13px] text-ink-muted">
+        {t.cleaner.emptyDesc}
       </div>
     );
   }
 
   return (
-    <div className="relative flex h-full flex-col">
-      <div className="flex-1 overflow-auto whitespace-pre-wrap break-words p-4 font-sans text-[13.5px] leading-[1.8] text-ink">
+    <div className="flex h-full flex-col">
+      <div className="prose-editor flex-1 overflow-auto whitespace-pre-wrap break-words px-6 py-5 text-ink">
         {segments.map((seg) => {
           if (seg.kind === 'plain') {
             return <React.Fragment key={seg.key}>{seg.text}</React.Fragment>;
@@ -68,10 +68,7 @@ export const SlopHighlight: React.FC<SlopHighlightProps> = ({
           const { match } = seg;
           const style = CATEGORY_STYLES[match.category];
           const isActive =
-            activeRange &&
-            match.start < activeRange.end &&
-            match.end > activeRange.start;
-
+            activeRange && match.start < activeRange.end && match.end > activeRange.start;
           return (
             <mark
               key={seg.key}
@@ -79,7 +76,7 @@ export const SlopHighlight: React.FC<SlopHighlightProps> = ({
               onMouseEnter={() => setHovered(match)}
               onMouseLeave={() => setHovered((cur) => (cur?.id === match.id ? null : cur))}
               onClick={() => onSelectMatch?.(match)}
-              title={`${t.categories[match.category].label} (S${match.severity}): ${match.reason}`}
+              title={`${t.categories[match.category].label}: ${match.reason}`}
             >
               {match.quote}
             </mark>
@@ -87,25 +84,23 @@ export const SlopHighlight: React.FC<SlopHighlightProps> = ({
         })}
       </div>
 
-      {/* Live inspector footer bar */}
-      <div className="min-h-[42px] shrink-0 border-t border-line bg-elevated/90 px-3.5 py-2 text-xs">
+      {/* Subtle margin note bar */}
+      <div className="min-h-[38px] shrink-0 border-t border-line bg-elevated/60 px-6 py-2 text-[12px]">
         {hovered ? (
-          <div className="flex flex-wrap items-center gap-2 animate-fade-in">
-            <span
-              className={`inline-flex shrink-0 items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${CATEGORY_STYLES[hovered.category].badge}`}
-            >
-              {t.categories[hovered.category].short} · S{hovered.severity}
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 animate-fade-in">
+            <span className={`font-medium ${CATEGORY_STYLES[hovered.category].badge}`}>
+              {t.categories[hovered.category].short}
             </span>
-            <span className="truncate font-mono text-[11px] text-ink">
+            <span className="font-mono text-[11px] text-ink-secondary">
               &ldquo;{hovered.quote}&rdquo;
             </span>
-            <span className="text-ink-secondary">— {hovered.reason}</span>
+            <span className="text-ink-muted">— {hovered.reason}</span>
           </div>
         ) : visibleMatches.length === 0 ? (
-          <span className="text-ink-muted">{t.input.noHighlights}</span>
+          <span className="text-ink-muted">{t.cleaner.noHighlights}</span>
         ) : (
-          <span className="text-ink-muted">
-            {visibleMatches.length} {t.input.hits} · {t.result.jumpHint}
+          <span className="tabular-nums text-ink-muted">
+            {visibleMatches.length} {t.cleaner.hits}
           </span>
         )}
       </div>

@@ -1,13 +1,15 @@
 # Changelog
 
-## [0.2.0] - 2026-12-20
+## [1.0.0] - 2026-12-20
 
-### Added
-- **Desktop & Web Dual Runtime (Tauri v2 + React + TypeScript + Tailwind)**: Native Rust `reqwest` proxy commands (`llm_chat_completion`, `ollama_list_models`) eliminate CORS errors inside Tauri desktop builds while falling back cleanly to browser `fetch()`.
-- **Zero-API Offline Cleaning Engine**: Instant deterministic cleaning (`gentle` / `balanced` / `ruthless`), heuristic information skeleton extraction, follow-up question prompts, and live ignore/restore re-scoring.
-- **140+ Bilingual Slop Rules & Algorithms**: 75+ Chinese and 75+ English patterns across 6 categories, overlap resolution, algorithmic Jaccard repetition detection, burstiness CV cadence metric, bold-lead bullet & em-dash overload checks, plus custom rules (import/export JSON) and whitelist terms.
-- **4 Cleaning Modes**: `trim`, `skeleton`, `humanize`, and `bullet_brief`.
-- **LLM Workbench**: Multiple provider profiles, 8 presets (Ollama, LM Studio, DeepSeek, OpenAI, Gemini, OpenRouter, SiliconFlow, Custom), Ollama model auto-detection, latency probe, session-only API key toggle, and fault-tolerant JSON parser handling `<think>` reasoning tags, markdown fences, and trailing commas.
-- **Interactive UI**: 6-dimension SVG score gauge, live highlight view with category filter pills and click-to-sync issue list, CJK-aware inline & split Diff viewer, editable output with iterative re-clean loop, local history drawer (pin/search), batch queue modal, `Ctrl+K` command palette, drag-and-drop import, Dark/Light themes, and Markdown/HTML/TXT/JSON exports.
-- **8 Bilingual Built-in Demos** (4 ZH + 4 EN).
-- **CI/CD & Packaging**: Vitest unit test suite, programmatic PNG/ICO/ICNS icons, and GitHub Actions workflow for CI + cross-platform Tauri installers.
+### Major Upgrade: AI Slop Cleaner → AntiSlop Studio
+- **Unified 3-Module Editorial Suite**: Added sidebar navigation and cross-module handoff pipeline integrating **Slop Cleaner**, **Humanizer**, and **Grammar Check** with preserved per-module state.
+- **Complete Editorial UI Redesign**: Replaced the generic dark-teal SaaS card layout with **Warm Paper Light** (default) and **Warm Espresso Dark** themes featuring serif headings, tabular numerals, single-axis hairline split sheets, and a restrained terracotta ink accent. Updated brand mark and regenerated PNG/ICO/ICNS icons.
+- **Prose-First Slop Cleaner**: Added `article` (default) and `concise_article` modes enforcing coherent natural prose paragraphs (both in System Prompts and via deterministic `ensureProseParagraphs` post-processing); reserved bulleted summaries for `skeleton` mode.
+- **Humanizer Module**: Built abbreviation-safe local statistical analyzer (`analyzer.ts` — Burstiness σ/CV, paragraph symmetry, lexical diversity, connector density, AI marker hits), deterministic offline humanizer (`localHumanizer.ts`), Before → After numeric comparison strip, transparent heuristic disclaimer, and style/intensity controls.
+- **Grammar Check Module**: Built bilingual local grammar/punctuation/typo/Chinglish checker (`localGrammar.ts`), `strict` vs `polish` modes (strict keeps clean text untouched), severity counters (`error`/`warning`/`style`), and interactive per-issue `Apply / Ignore` cards updating live text and Diff.
+- **12 Built-in Bilingual Demos**: 2 ZH + 2 EN realistic demos for each of the 3 modules.
+- **Tests**: Expanded Vitest suite to 7 files / 30 passing tests.
+
+## [0.2.0] - 2026-12-20
+- Initial release of AI Slop Cleaner (Tauri v2 CORS-free Rust proxy, offline rule engine, custom rules, bilingual UI, history, diff viewer).
