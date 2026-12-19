@@ -36,6 +36,18 @@ export const ZH_AI_MARKERS = [
   '另一方面',
   '换句话说',
   '在这一过程中',
+  '不难发现',
+  '由此不难看出',
+  '从本质上讲',
+  '毋庸置疑',
+  '可以说',
+  '扮演着举足轻重的角色',
+  '发挥着不可替代的作用',
+  '提供了新的思路',
+  '在很大程度上',
+  '显得尤为重要',
+  '随着社会的发展',
+  '近年来',
 ];
 
 export const EN_AI_MARKERS = [
@@ -72,6 +84,18 @@ export const EN_AI_MARKERS = [
   'robust',
   'embark',
   'intricate',
+  'serves as',
+  'plays a significant role',
+  'plays a crucial role',
+  'widely acknowledged',
+  'there is no denying',
+  'in order to',
+  'due to the fact that',
+  'at this point in time',
+  'on a daily basis',
+  'take into consideration',
+  'in today\'s fast-paced',
+  'it can be clearly seen',
 ];
 
 export const ZH_CONNECTORS = [

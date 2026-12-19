@@ -69,6 +69,14 @@ const ZH_GRAMMAR_RULES: GrammarRule[] = [
   { id: 'zg-23', severity: 'error', category: 'spelling_typo', pattern: /在次/g, fix: '再次', explanation: '表示重复应为“再次”' },
   { id: 'zg-24', severity: 'error', category: 'spelling_typo', pattern: /题纲/g, fix: '提纲', explanation: '规范写法为“提纲”' },
   { id: 'zg-25', severity: 'warning', category: 'word_choice', pattern: /反应(问题|情况|意见|缺陷|bug)/gi, fix: '反映$1', explanation: '向上传达或呈现情况应使用“反映”' },
+  { id: 'zg-26', severity: 'error', category: 'spelling_typo', pattern: /帐单/g, fix: '账单', explanation: '货币收支应写作“账单”' },
+  { id: 'zg-27', severity: 'error', category: 'spelling_typo', pattern: /幅射/g, fix: '辐射', explanation: '规范写法为“辐射”' },
+  { id: 'zg-28', severity: 'error', category: 'spelling_typo', pattern: /决对/g, fix: '绝对', explanation: '规范写法为“绝对”' },
+  { id: 'zg-29', severity: 'error', category: 'spelling_typo', pattern: /烦燥/g, fix: '烦躁', explanation: '情绪焦躁应写作“烦躁”' },
+  { id: 'zg-30', severity: 'error', category: 'spelling_typo', pattern: /水蒸汽/g, fix: '水蒸气', explanation: '科学规范写法为“水蒸气”' },
+  { id: 'zg-31', severity: 'error', category: 'spelling_typo', pattern: /兰天/g, fix: '蓝天', explanation: '颜色字应写作“蓝天”' },
+  { id: 'zg-32', severity: 'error', category: 'spelling_typo', pattern: /以致于/g, fix: '以至于', explanation: '表示时间、数量或程度通常写作“以至于”' },
+  { id: 'zg-33', severity: 'error', category: 'spelling_typo', pattern: /在在|有有|会会|能能/g, fix: (m) => m[0], explanation: '疑似误触重复输入单字' },
 
   // Punctuation errors
   { id: 'zg-p1', severity: 'error', category: 'punctuation', pattern: /[，,]{2,}/g, fix: '，', explanation: '连续重复逗号' },
@@ -126,6 +134,28 @@ const EN_GRAMMAR_RULES: GrammarRule[] = [
   { id: 'eg-26', severity: 'error', category: 'spelling_typo', pattern: /\bindependant\b/gi, fix: 'independent', explanation: 'Ends in "-ent", not "-ant".' },
   { id: 'eg-27', severity: 'error', category: 'spelling_typo', pattern: /\btruely\b/gi, fix: 'truly', explanation: 'Drop the "e" in "truly".' },
   { id: 'eg-28', severity: 'error', category: 'spelling_typo', pattern: /\bsuccesful\b/gi, fix: 'successful', explanation: 'Double "c" and double "s".' },
+  { id: 'eg-29', severity: 'error', category: 'spelling_typo', pattern: /\baswell\b/gi, fix: 'as well', explanation: '"As well" is two words.' },
+  { id: 'eg-30', severity: 'error', category: 'spelling_typo', pattern: /\binfront\b/gi, fix: 'in front', explanation: '"In front" is two words.' },
+  { id: 'eg-31', severity: 'error', category: 'spelling_typo', pattern: /\beachother\b/gi, fix: 'each other', explanation: '"Each other" is two words.' },
+  { id: 'eg-32', severity: 'error', category: 'spelling_typo', pattern: /\bnevermind\b/gi, fix: 'never mind', explanation: '"Never mind" is two words.' },
+  { id: 'eg-33', severity: 'error', category: 'spelling_typo', pattern: /\bthankyou\b/gi, fix: 'thank you', explanation: '"Thank you" is two words.' },
+  // Missing apostrophes in common contractions (skips valid words like "ill" / "ID")
+  { id: 'eg-a1', severity: 'warning', category: 'punctuation', pattern: /\b(don|can|doesn|didn|won|isn|aren|wasn|weren|shouldn|couldn|wouldn|haven|hasn|hadn)t\b/gi, fix: "$1't", explanation: 'Missing apostrophe in contraction.' },
+  { id: 'eg-a2', severity: 'warning', category: 'punctuation', pattern: /\bive\b/g, fix: "I've", explanation: 'Capitalize "I" and add apostrophe ("I\'ve").' },
+  // Uncountable noun plural errors
+  { id: 'eg-u1', severity: 'error', category: 'grammar_structure', pattern: /\b(information|advice|equipment|feedback|furniture|knowledge|software|hardware)s\b/gi, fix: '$1', explanation: 'Uncountable noun does not take a plural "-s".' },
+  // Redundant phrasing / double comparatives
+  { id: 'eg-r1', severity: 'warning', category: 'word_choice', pattern: /\breturn back\b/gi, fix: 'return', explanation: '"Return" already implies going back.' },
+  { id: 'eg-r2', severity: 'warning', category: 'word_choice', pattern: /\brepeat again\b/gi, fix: 'repeat', explanation: '"Repeat" already implies doing it again.' },
+  { id: 'eg-r3', severity: 'warning', category: 'word_choice', pattern: /\brevert back\b/gi, fix: 'revert', explanation: '"Revert" already means return to a prior state.' },
+  { id: 'eg-r4', severity: 'warning', category: 'word_choice', pattern: /\bpast history\b/gi, fix: 'history', explanation: 'Redundant modifier ("history" is already past).' },
+  { id: 'eg-r5', severity: 'error', category: 'grammar_structure', pattern: /\bmore better\b/gi, fix: 'better', explanation: 'Avoid double comparative ("more better").' },
+  { id: 'eg-r6', severity: 'error', category: 'grammar_structure', pattern: /\bmost easiest\b/gi, fix: 'easiest', explanation: 'Avoid double superlative ("most easiest").' },
+  // High-frequency ESL / Chinglish phrasing
+  { id: 'eg-e1', severity: 'error', category: 'grammar_structure', pattern: /\b(explain|suggest|reply) me\b/gi, fix: '$1 to me', explanation: 'Use preposition "to" before the indirect object.' },
+  { id: 'eg-e2', severity: 'warning', category: 'word_choice', pattern: /\bcope up with\b/gi, fix: 'cope with', explanation: 'Correct idiom is "cope with" (no "up").' },
+  { id: 'eg-e3', severity: 'error', category: 'grammar_structure', pattern: /\byour welcome\b/gi, fix: "you're welcome", explanation: 'Use contraction "you\'re" (you are).' },
+  { id: 'eg-e4', severity: 'error', category: 'grammar_structure', pattern: /\bit's own\b/gi, fix: 'its own', explanation: 'Possessive "its" has no apostrophe.' },
 
   // Repeated words (excluding legitimate "had had")
   {

@@ -36,6 +36,13 @@ function getZhRules(style: RewriteStyle): ReplacementRule[] {
     { pattern: /然而[，,]?/g, replace: casual ? '不过，' : '但', label: '柔和化「然而」', minIntensity: 'balanced' },
     { pattern: /是一把双刃剑/g, replace: '既有收益也有代价', label: '替换陈词滥调「双刃剑」', minIntensity: 'light' },
     { pattern: /换句话说[，,]?/g, replace: '也就是说，', label: '自然化「换句话说」', minIntensity: 'deep' },
+    { pattern: /由此不难看出[，,]?|我们不难发现[，,]?/g, replace: '', label: '移除「不难发现/不难看出」' },
+    { pattern: /从本质上讲[，,]?|从某种意义上(?:说|讲)?[，,]?/g, replace: '', label: '精简抽象起手词' },
+    { pattern: /扮演着举足轻重的角色/g, replace: academic ? '占重要地位' : '很关键', label: '替换「举足轻重的角色」' },
+    { pattern: /提供了(?:新的|全新的)思路/g, replace: '提供了参考', label: '简化「提供了新的思路」', minIntensity: 'balanced' },
+    { pattern: /在很大程度上/g, replace: '很大程度', label: '精简「在很大程度上」', minIntensity: 'balanced' },
+    { pattern: /显得尤为重要/g, replace: '很关键', label: '简化「显得尤为重要」', minIntensity: 'balanced' },
+    { pattern: /随着社会的发展和时代的进步[，,]?/g, replace: '', label: '移除八股开场', minIntensity: 'light' },
   ];
 }
 
@@ -60,7 +67,18 @@ function getEnRules(style: RewriteStyle): ReplacementRule[] {
     { pattern: /\bseamless(?:ly)?\b/gi, replace: 'smooth', label: 'Softened "seamless"' },
     { pattern: /\bin order to\b/gi, replace: 'to', label: 'Tightened "in order to"' },
     { pattern: /\butiliz(?:e|es|ed|ing)\b/gi, replace: 'use', label: 'Replaced "utilize" with "use"' },
-    { pattern: /\bplay(?:s|ed|ing)? a (?:crucial|vital|key|important) role in\b/gi, replace: 'shapes', label: 'Replaced passive cliché "plays a crucial role"', minIntensity: 'balanced' },
+    { pattern: /\bplay(?:s|ed|ing)? a (?:crucial|vital|key|important|significant) role in\b/gi, replace: 'shapes', label: 'Replaced passive cliché "plays a crucial role"', minIntensity: 'balanced' },
+    { pattern: /\b(?:due|owing) to the fact that\b/gi, replace: 'because', label: 'Tightened "due to the fact that"' },
+    { pattern: /\b(?:in spite of|despite) the fact that\b/gi, replace: 'although', label: 'Tightened "despite the fact that"' },
+    { pattern: /\bat this point in time\b/gi, replace: 'now', label: 'Replaced "at this point in time"' },
+    { pattern: /\bin the event that\b/gi, replace: 'if', label: 'Replaced "in the event that"' },
+    { pattern: /\bon a daily basis\b/gi, replace: 'daily', label: 'Replaced "on a daily basis"' },
+    { pattern: /\ba large number of\b/gi, replace: 'many', label: 'Replaced "a large number of"' },
+    { pattern: /\btake into consideration\b/gi, replace: 'consider', label: 'Tightened "take into consideration"' },
+    { pattern: /\b(?:has|have) the ability to\b/gi, replace: 'can', label: 'Tightened "has/have the ability to"' },
+    { pattern: /\bcome to a conclusion\b/gi, replace: 'conclude', label: 'Tightened "come to a conclusion"' },
+    { pattern: /\bit is widely acknowledged that\s*/gi, replace: '', label: 'Removed "it is widely acknowledged that"' },
+    { pattern: /\bthere is no denying that\s*/gi, replace: '', label: 'Removed "there is no denying that"' },
     { pattern: /\s*—\s*/g, replace: ', ', label: 'Reduced em-dash cadence', minIntensity: 'balanced' },
   ];
 }
