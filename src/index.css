@@ -1,0 +1,100 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-canvas: 244 245 247;
+  --bg-surface: 255 255 255;
+  --bg-elevated: 248 249 251;
+  --bg-subtle: 238 240 244;
+  --border-line: rgba(15, 23, 42, 0.09);
+  --border-strong: rgba(15, 23, 42, 0.17);
+  --text-primary: 15 23 42;
+  --text-secondary: 71 85 105;
+  --text-muted: 100 116 139;
+  --accent: 13 148 136;
+  --accent-hover: 15 118 110;
+  --accent-soft: rgba(13, 148, 136, 0.13);
+}
+
+.dark {
+  --bg-canvas: 11 14 19;
+  --bg-surface: 17 22 29;
+  --bg-elevated: 23 29 38;
+  --bg-subtle: 30 37 49;
+  --border-line: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --text-primary: 238 241 245;
+  --text-secondary: 161 169 184;
+  --text-muted: 111 120 137;
+  --accent: 20 184 166;
+  --accent-hover: 45 212 191;
+  --accent-soft: rgba(20, 184, 166, 0.16);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+  }
+
+  body {
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    overflow-x: hidden;
+  }
+
+  mark {
+    background-color: transparent;
+    color: inherit;
+  }
+
+  textarea {
+    background-color: transparent;
+    color: inherit;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: rgba(148, 163, 184, 0.25);
+    border-radius: 9999px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(148, 163, 184, 0.42);
+  }
+}
+
+.slop-mark {
+  background-color: transparent;
+  border-radius: 4px;
+  padding: 1px 3px;
+  margin: 0 1px;
+  border-bottom-width: 2px;
+  border-bottom-style: solid;
+  cursor: pointer;
+  transition: filter 120ms ease, box-shadow 120ms ease;
+}
+
+.slop-mark:hover {
+  filter: brightness(1.12);
+}
+
+.slop-mark-active {
+  box-shadow: 0 0 0 2px rgb(var(--accent));
+}

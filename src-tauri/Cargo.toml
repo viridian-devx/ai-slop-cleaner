@@ -1,0 +1,20 @@
+[package]
+name = "ai-slop-cleaner"
+version = "0.2.0"
+description = "Local-first bilingual (EN/ZH) AI output denoiser and information skeleton extractor"
+authors = ["Eric-gui-1"]
+edition = "2021"
+license = "MIT"
+
+[lib]
+name = "ai_slop_cleaner_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <rect width="128" height="128" rx="28" fill="#0f172a"/>
+  <rect x="6" y="6" width="116" height="116" rx="23" stroke="#14b8a6" stroke-opacity="0.35" stroke-width="2"/>
+  <!-- Noisy lines distilled through a prism/filter into crisp bone bars -->
+  <path d="M26 38H74" stroke="#f43f5e" stroke-opacity="0.7" stroke-width="7" stroke-linecap="round"/>
+  <path d="M84 38H102" stroke="#f59e0b" stroke-opacity="0.65" stroke-width="7" stroke-linecap="round"/>
+  <path d="M26 56H102" stroke="#14b8a6" stroke-opacity="0.95" stroke-width="7" stroke-linecap="round"/>
+  <path d="M26 74H56" stroke="#14b8a6" stroke-width="7" stroke-linecap="round"/>
+  <path d="M68 74H102" stroke="#94a3b8" stroke-opacity="0.35" stroke-width="7" stroke-linecap="round" stroke-dasharray="6 8"/>
+  <path d="M26 92H84" stroke="#2dd4bf" stroke-width="7" stroke-linecap="round"/>
+  <!-- Crisp diamond spark -->
+  <path d="M98 82L101.2 88.8L108 92L101.2 95.2L98 102L94.8 95.2L88 92L94.8 88.8L98 82Z" fill="#2dd4bf"/>
+</svg>
