@@ -245,12 +245,15 @@ export function analyzeTextLocal(rawText: string, lang: Language): LocalMetrics 
 
   // Heuristic composite score (0-100)
   let risk = 18;
-  // 1) Low sentence burstiness contributes strongly when there are >= 3 sentences
+  // 1) Smooth, confidence-weighted sentence burstiness (avoids brittle step cliffs on 2–3 sentences)
   if (sentences.length >= 3) {
-    if (cv < 0.2) risk += 34;
-    else if (cv < 0.3) risk += 24;
-    else if (cv < 0.4) risk += 12;
-    else if (cv >= 0.55) risk -= 10;
+    const conf = Math.min(1, (sentences.length - 2) / 3);
+    if (cv < 0.5) {
+      const uniformRatio = Math.max(0, Math.min(1, (0.5 - cv) / 0.35));
+      risk += 34 * uniformRatio * conf;
+    } else if (cv >= 0.55) {
+      risk -= 10 * conf;
+    }
   }
 
   // 2) AI-marker lexicon hits

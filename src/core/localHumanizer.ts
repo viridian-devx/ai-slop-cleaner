@@ -191,30 +191,35 @@ export function runLocalHumanizer(
     }
   }
 
-  out = varySentenceRhythm(out, lang, intensity);
+  const preSplitText = out;
+  const splitCandidate = varySentenceRhythm(out, lang, intensity);
+  const polishHumanized = (raw: string) =>
+    lang === 'zh'
+      ? raw
+          .replace(/(?:另外[，,]\s*){2,}/g, '另外，')
+          .replace(/(?:同时[，,]\s*){2,}/g, '同时，')
+          .replace(/[，,]{2,}/g, '，')
+          .replace(/^[，,、\s]+/gm, '')
+          .replace(/([。！？])，/g, '$1')
+          .replace(/\n{3,}/g, '\n\n')
+          .trim()
+      : capitalizeSentences(
+          raw
+            .replace(/[ \t]{2,}/g, ' ')
+            .replace(/\s+([,.;:!?])/g, '$1')
+            .replace(/([.!?])\s*,/g, '$1')
+            .replace(/\n{3,}/g, '\n\n')
+            .trim()
+        );
 
-  if (lang === 'zh') {
-    out = out
-      .replace(/(?:另外[，,]\s*){2,}/g, '另外，')
-      .replace(/(?:同时[，,]\s*){2,}/g, '同时，')
-      .replace(/[，,]{2,}/g, '，')
-      .replace(/^[，,、\s]+/gm, '')
-      .replace(/([。！？])，/g, '$1')
-      .replace(/\n{3,}/g, '\n\n')
-      .trim();
-  } else {
-    out = capitalizeSentences(
-      out
-        .replace(/[ \t]{2,}/g, ' ')
-        .replace(/\s+([,.;:!?])/g, '$1')
-        .replace(/([.!?])\s*,/g, '$1')
-        .replace(/\n{3,}/g, '\n\n')
-        .trim()
-    );
-  }
-
-  const restored = restore(out);
-  const metricsAfter = analyzeTextLocal(restored, lang);
+  // Only keep clause splitting when it does not trigger a worse burstiness cliff
+  const preRestored = restore(polishHumanized(preSplitText));
+  const splitRestored = restore(polishHumanized(splitCandidate));
+  const preMetrics = analyzeTextLocal(preRestored, lang);
+  const splitMetrics = analyzeTextLocal(splitRestored, lang);
+  const useSplit = splitMetrics.ai_risk_score <= preMetrics.ai_risk_score;
+  const restored = useSplit ? splitRestored : preRestored;
+  const metricsAfter = useSplit ? splitMetrics : preMetrics;
   if (metricsAfter.burstiness !== metricsBefore.burstiness) {
     changes.push(
       lang === 'zh'

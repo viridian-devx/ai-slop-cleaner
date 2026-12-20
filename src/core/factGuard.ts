@@ -84,8 +84,8 @@ export function extractProtectedFacts(
   const seen = new Set<string>();
   const revisedNormalized = revised ? normalizeForExactCheck(revised) : '';
 
-  // 1. Full URLs (including query params)
-  const urls = original.match(/https?:\/\/[^\s<>"')）\]]+/gi) ?? [];
+  // 1. Full URLs (including query params; stop before CJK punct, backticks, or Emoji)
+  const urls = original.match(/https?:\/\/[A-Za-z0-9\-._~:/?#@!$&*+,;=%]+/gi) ?? [];
   for (const u of urls) pushFact(out, seen, u, 'url', revised, revisedNormalized);
 
   // 2. Emails
@@ -100,7 +100,7 @@ export function extractProtectedFacts(
   const proseOnly = original
     .replace(/```[\s\S]*?(?:```|$)/g, ' ')
     .replace(/`[^`\n]+`/g, ' ')
-    .replace(/https?:\/\/[^\s<>"')）\]]+/gi, ' ')
+    .replace(/https?:\/\/[A-Za-z0-9\-._~:/?#@!$&*+,;=%]+/gi, ' ')
     .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, ' ');
 
   // 4. IDs, versions, statistical p-values

@@ -21,7 +21,7 @@ const PROTECTED_SPAN_PATTERNS: RegExp[] = [
   /```[\s\S]*?```/g,
   /\$\$[\s\S]*?\$\$/g,
   /`[^`\n]+`/g,
-  /https?:\/\/[^\s<>()\]"']+/gi,
+  /https?:\/\/[A-Za-z0-9\-._~:/?#@!$&*+,;=%]+/gi,
   /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g,
   /(?<!\$)\$(?!\$|\s)(?=[^$\n]*[\\^_={}])[^$\n]{1,120}(?<!\s)\$(?!\$)/g,
 ];
@@ -81,11 +81,11 @@ const ZH_GRAMMAR_RULES: GrammarRule[] = [
   // Punctuation errors
   { id: 'zg-p1', severity: 'error', category: 'punctuation', pattern: /[，,]{2,}/g, fix: '，', explanation: '连续重复逗号' },
   { id: 'zg-p2', severity: 'error', category: 'punctuation', pattern: /。。+/g, fix: '。', explanation: '连续重复句号' },
-  { id: 'zg-p3', severity: 'warning', category: 'punctuation', pattern: /([\u4e00-\u9fff]),([\u4e00-\u9fff])/g, fix: '$1，$2', explanation: '中文语境混用了英文半角逗号' },
-  { id: 'zg-p4', severity: 'warning', category: 'punctuation', pattern: /([\u4e00-\u9fff]);([\u4e00-\u9fff])/g, fix: '$1；$2', explanation: '中文语境混用了英文半角分号' },
-  { id: 'zg-p5', severity: 'warning', category: 'punctuation', pattern: /([\u4e00-\u9fff]):([\u4e00-\u9fff])/g, fix: '$1：$2', explanation: '中文语境混用了英文半角冒号' },
-  { id: 'zg-p6', severity: 'warning', category: 'punctuation', pattern: /([\u4e00-\u9fff])\?(\s|$|[\u4e00-\u9fff])/g, fix: '$1？$2', explanation: '中文问句建议使用全角问号' },
-  { id: 'zg-p7', severity: 'warning', category: 'punctuation', pattern: /([\u4e00-\u9fff])!(\s|$|[\u4e00-\u9fff])/g, fix: '$1！$2', explanation: '中文感叹句建议使用全角叹号' },
+  { id: 'zg-p3', severity: 'warning', category: 'punctuation', pattern: /([\u4e00-\u9fff]),(?=[\u4e00-\u9fff])/g, fix: '$1，', explanation: '中文语境混用了英文半角逗号' },
+  { id: 'zg-p4', severity: 'warning', category: 'punctuation', pattern: /([\u4e00-\u9fff]);(?=[\u4e00-\u9fff])/g, fix: '$1；', explanation: '中文语境混用了英文半角分号' },
+  { id: 'zg-p5', severity: 'warning', category: 'punctuation', pattern: /([\u4e00-\u9fff]):(?=[\u4e00-\u9fff])/g, fix: '$1：', explanation: '中文语境混用了英文半角冒号' },
+  { id: 'zg-p6', severity: 'warning', category: 'punctuation', pattern: /([\u4e00-\u9fff])\?(?=\s|$|[\u4e00-\u9fff])/g, fix: '$1？', explanation: '中文问句建议使用全角问号' },
+  { id: 'zg-p7', severity: 'warning', category: 'punctuation', pattern: /([\u4e00-\u9fff])!(?=\s|$|[\u4e00-\u9fff])/g, fix: '$1！', explanation: '中文感叹句建议使用全角叹号' },
 
   // Grammar & collocation (strictly high-precision to avoid false positives!)
   { id: 'zg-g1', severity: 'warning', category: 'grammar_structure', pattern: /在([^。；\n]{2,14})的?过程中中/g, fix: '在$1的过程中', explanation: '重复叠字“中”' },
@@ -171,6 +171,7 @@ const EN_GRAMMAR_RULES: GrammarRule[] = [
 
   // Grammar & agreement
   { id: 'eg-g1', severity: 'error', category: 'grammar_structure', pattern: /\b(he|she|it)\s+don't\b/gi, fix: "$1 doesn't", explanation: 'Third-person singular takes "doesn\'t".' },
+  { id: 'eg-g1b', severity: 'error', category: 'grammar_structure', pattern: /\b(he|she|it)\s+dont\b/gi, fix: "$1 doesn't", explanation: 'Third-person singular takes "doesn\'t" (with apostrophe).' },
   { id: 'eg-g2', severity: 'error', category: 'grammar_structure', pattern: /\b(they|we|you)\s+was\b/gi, fix: '$1 were', explanation: 'Takes "were", not "was".' },
   { id: 'eg-g3', severity: 'error', category: 'grammar_structure', pattern: /\bthere is (many|several|multiple|\d{2,})\b/gi, fix: 'there are $1', explanation: 'Use "there are" with plural nouns.' },
   { id: 'eg-g4', severity: 'error', category: 'grammar_structure', pattern: /\bcould of\b/gi, fix: 'could have', explanation: 'Use "could have", not "could of".' },

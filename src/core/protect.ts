@@ -17,7 +17,7 @@ const PROTECTED_PATTERNS: RegExp[] = [
   /```[\s\S]*?(?:```|$)/g,            // fenced code blocks (incl. unclosed trailing fence)
   /\$\$[\s\S]*?\$\$/g,                // block LaTeX math
   /`[^`\n]+`/g,                       // inline code spans
-  /https?:\/\/[^\s<>()\]"']+/gi,      // HTTP/HTTPS URLs
+  /https?:\/\/[A-Za-z0-9\-._~:/?#@!$&*+,;=%]+/gi,      // HTTP/HTTPS URLs (stops before CJK punct, backticks, or Emoji)
   /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, // email addresses
   /(?<!\$)\$(?!\$|\s)(?=[^$\n]*[\\^_={}])[^$\n]{1,120}(?<!\s)\$(?!\$)/g, // inline LaTeX math (never matches currency like "$100 to $200")
   /“[^”\n]{2,}”|「[^」\n]{2,}」|『[^』\n]{2,}』|"[^"\n]{2,}"|‘[^’\n]{1,60}’|(?<![A-Za-z0-9])'[^'\n]{2,60}'(?![A-Za-z0-9])/g, // meta-quotes / cited snippets

@@ -157,9 +157,10 @@ function applyRuleStripping(
     if (!shouldStrip(m, strictness)) continue;
     if (m.stripMode === 'sentence') {
       const sentEndChars = lang === 'zh' ? /[。！？\n]/ : /[.!?\n]/;
+      const sentBoundary = lang === 'zh' ? /[。！？\n|]/ : /[.!?\n|]/;
       let s = m.start;
       let e = m.end;
-      while (s > 0 && !sentEndChars.test(text[s - 1])) s -= 1;
+      while (s > 0 && !sentBoundary.test(text[s - 1])) s -= 1;
       const trimmedEnd = text.slice(s, e).trimEnd();
       const alreadyEndsSentence =
         trimmedEnd.length > 0 && sentEndChars.test(trimmedEnd[trimmedEnd.length - 1]);
@@ -168,7 +169,7 @@ function applyRuleStripping(
         if (e < text.length && text[e] !== '\n') e += 1;
       }
       const slice = text.slice(s, e);
-      if (hasProtectedToken(slice)) {
+      if (hasProtectedToken(slice) || slice.includes('|')) {
         replacements.push({ start: m.start, end: m.end, replacement: m.replacement ?? '' });
       } else if (
         m.quote.length / Math.max(1, slice.trim().length) >= 0.35 ||
@@ -453,7 +454,17 @@ export function runLocalCleaner(
   );
 
   let cleanedText: string;
-  if (strippedAllFluff) {
+  const trimmedInput = text.trim();
+  const alreadySkeletonZh =
+    mode === 'skeleton' &&
+    /^## 核心结论\n[\s\S]*\n\n## 支撑事实\n[\s\S]*\n\n## 隐含假设与缺口\n/.test(trimmedInput);
+  const alreadySkeletonEn =
+    mode === 'skeleton' &&
+    /^## Core Conclusion\n[\s\S]*\n\n## Verifiable Facts\n[\s\S]*\n\n## Assumptions & Evidence Gaps\n/.test(trimmedInput);
+
+  if (alreadySkeletonZh || alreadySkeletonEn) {
+    cleanedText = trimmedInput;
+  } else if (strippedAllFluff) {
     cleanedText =
       lang === 'zh'
         ? '（剥离客套与空话后，原文无剩余实质内容。）'
