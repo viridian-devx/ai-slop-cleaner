@@ -767,10 +767,11 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
                   <button
                     type="button"
                     onClick={handleFixAll}
+                    title={engineLabel === 'llm' ? t.promptlint.fixAutoLocalTip : undefined}
                     className="pl-accent-border pl-accent-soft pl-accent-text inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded border px-2.5 text-[11px] font-medium transition hover:opacity-85"
                   >
                     <Wand2 className="h-3 w-3" />
-                    {t.promptlint.fixAll} ({fixableIssuesCount})
+                    {engineLabel === 'llm' ? t.promptlint.fixAutoLocal : t.promptlint.fixAll} ({fixableIssuesCount})
                   </button>
                 )}
               </div>

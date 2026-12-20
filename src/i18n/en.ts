@@ -197,6 +197,8 @@ export const en: Messages = {
     strictNote: 'De-noised prompt plus minimal gap tags and one compact guardrail.',
     guardrails: 'Guardrail Blocks',
     fixAll: 'Fix All',
+    fixAutoLocal: 'Auto-fix',
+    fixAutoLocalTip: 'Applies deterministic local fixes only; review remaining semantic issues manually.',
     fixOne: 'Fix',
     copyWebAi: 'Copy for Web AI',
     applyBack: 'Use in Editor',

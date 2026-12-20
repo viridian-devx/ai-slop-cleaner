@@ -178,6 +178,8 @@ export interface Messages {
     strictNote: string;
     guardrails: string;
     fixAll: string;
+    fixAutoLocal: string;
+    fixAutoLocalTip: string;
     fixOne: string;
     copyWebAi: string;
     applyBack: string;
@@ -469,6 +471,8 @@ export const zh: Messages = {
     strictNote: '在去噪版基础上补齐最短缺口与关键约束，保持紧凑可执行。',
     guardrails: '约束积木',
     fixAll: '全部修复',
+    fixAutoLocal: '本地可修',
+    fixAutoLocalTip: '仅应用可由确定性规则自动处理的项；其余语义问题请手动调整或回填编辑。',
     fixOne: '修复',
     copyWebAi: '打包给网页 AI',
     applyBack: '回填编辑',

@@ -17,6 +17,9 @@ import type {
   DiagnosisResult as PromptDiagnosisResult,
   IssueType as PromptIssueType,
   PromptIssue,
+  RequirementAnalysis,
+  RequirementMetric,
+  SuspectedTypo,
 } from './promptlint/types';
 
 const VALID_SLOP_CATS = new Set<string>(SLOP_CATEGORIES);
@@ -280,6 +283,47 @@ export function parsePromptLintJson(rawOutput: string, lang: Language): PromptDi
   const detected_inputs = toStringArray(parsed.detected_inputs);
   const detected_outputs = toStringArray(parsed.detected_outputs);
 
+  let requirements: RequirementAnalysis | undefined;
+  if (parsed.requirements && typeof parsed.requirements === 'object' && !Array.isArray(parsed.requirements)) {
+    const r = parsed.requirements as Record<string, unknown>;
+    const taskType = typeof r.taskType === 'string' && r.taskType.trim()
+      ? r.taskType.trim()
+      : lang === 'zh'
+        ? '通用任务'
+        : 'General Task';
+    const objective = typeof r.objective === 'string' ? r.objective.trim() : '';
+    const steps = toStringArray(r.steps);
+    const dimensions = toStringArray(r.dimensions);
+    const openQuestions = toStringArray(r.openQuestions);
+    const metrics: RequirementMetric[] = (Array.isArray(r.metrics) ? r.metrics : [])
+      .filter((m): m is Record<string, unknown> => Boolean(m && typeof m === 'object'))
+      .map((m) => ({
+        name: typeof m.name === 'string' ? m.name.trim() : '',
+        note: typeof m.note === 'string' ? m.note.trim() : '',
+      }))
+      .filter((m) => m.name.length > 0);
+    const suspectedTypos: SuspectedTypo[] = (Array.isArray(r.suspectedTypos) ? r.suspectedTypos : [])
+      .filter((tp): tp is Record<string, unknown> => Boolean(tp && typeof tp === 'object'))
+      .map((tp) => ({
+        quote: typeof tp.quote === 'string' ? tp.quote.trim() : '',
+        suggestion: typeof tp.suggestion === 'string' ? tp.suggestion.trim() : '',
+        reason: typeof tp.reason === 'string' ? tp.reason.trim() : '',
+      }))
+      .filter((tp) => tp.quote.length > 0 && tp.suggestion.length > 0);
+
+    if (objective || steps.length || dimensions.length || metrics.length || suspectedTypos.length || openQuestions.length) {
+      requirements = {
+        taskType,
+        objective,
+        steps,
+        dimensions,
+        metrics,
+        suspectedTypos,
+        openQuestions,
+      };
+    }
+  }
+
   return {
     score,
     summary,
@@ -290,5 +334,6 @@ export function parsePromptLintJson(rawOutput: string, lang: Language): PromptDi
     ...(optimized_detailed ? { optimized_detailed } : {}),
     ...(detected_inputs.length > 0 ? { detected_inputs } : {}),
     ...(detected_outputs.length > 0 ? { detected_outputs } : {}),
+    ...(requirements ? { requirements } : {}),
   };
 }
