@@ -266,7 +266,7 @@ export const INPUT_CATALOG: Array<IoDescriptor<InputKind>> = [
   {
     kind: 'constraints_list',
     label: { zh: '预算 / 偏好 / 约束清单', en: 'Budget / Constraints' },
-    pattern: /预算|\d+\s*(?:元|块|万|\$|usd|eur)|忌口|过敏|人群|人数|截止日|budget|diet|allergy|deadline|constraint/i,
+    pattern: /预算|\d+\s*(?:元|块|万|\$|usd|eur)|\d+\s*[- ]?(?:人份|servings?)|忌口|过敏|不要太辣|忌辣|无糖|素食|少盐|vegan|gluten[- ]free|no spicy|人群|人数|截止日|budget|diet|allergy|deadline|constraint/i,
     specHint: { zh: '将全部硬性条件逐项兑现，不擅自突破预算或禁忌', en: 'Satisfy every stated constraint; never exceed budget or bans' },
   },
   {
@@ -302,7 +302,7 @@ export const OUTPUT_CATALOG: Array<IoDescriptor<OutputKind>> = [
   {
     kind: 'markdown_table',
     label: { zh: 'Markdown 表格', en: 'Markdown Table' },
-    pattern: /markdown\s*表格|表格(?:输出|对比|展示|形式)?|列成表|做成表|\btable\b|\bmatrix\b/i,
+    pattern: /markdown\s*表格|表格(?:输出|对比|展示|形式)?|列成表|做成表|(?<!create\s+|alter\s+|drop\s+|from\s+|join\s+|into\s+|database\s+|db\s+)\btable\b|\bmatrix\b/i,
     specHint: { zh: '使用标准 Markdown 表格（表头对齐、单元格精炼、缺失填 -）', en: 'Use standard Markdown table (aligned columns, terse cells, `-` for gaps)' },
     checkHint: { zh: '表格列数一致且无换行塌陷', en: 'Consistent column counts with clean rows' },
   },
@@ -316,7 +316,7 @@ export const OUTPUT_CATALOG: Array<IoDescriptor<OutputKind>> = [
   {
     kind: 'sql_query',
     label: { zh: 'SQL 查询 / DDL', en: 'SQL Query / DDL' },
-    pattern: /写\s*(?:一条|个)?\s*sql|输出\s*sql|sql\s*查询|建表语句|migration|write (?:a |the )?sql/i,
+    pattern: /写\s*(?:一条|个)?\s*sql|输出\s*sql|sql\s*(?:查询|语句|query|script)|建表语句|migration|write (?:a |the )?sql/i,
     specHint: { zh: '代码块输出参数化 SQL，附 1 行索引/性能提示', en: 'Parameterized SQL in fenced block + 1-line index/perf note' },
   },
   {

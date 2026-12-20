@@ -457,10 +457,12 @@ export function runLocalCleaner(
   const trimmedInput = text.trim();
   const alreadySkeletonZh =
     mode === 'skeleton' &&
-    /^## 核心结论\n[\s\S]*\n\n## 支撑事实\n[\s\S]*\n\n## 隐含假设与缺口\n/.test(trimmedInput);
+    (trimmedInput === '（剥离客套与空话后，原文无剩余实质内容。）' ||
+      /^## 核心结论\n[\s\S]*\n\n## 支撑事实\n[\s\S]*\n\n## 隐含假设与缺口\n/.test(trimmedInput));
   const alreadySkeletonEn =
     mode === 'skeleton' &&
-    /^## Core Conclusion\n[\s\S]*\n\n## Verifiable Facts\n[\s\S]*\n\n## Assumptions & Evidence Gaps\n/.test(trimmedInput);
+    (trimmedInput === '(No substantive content remained after stripping boilerplate.)' ||
+      /^## Core Conclusion\n[\s\S]*\n\n## Verifiable Facts\n[\s\S]*\n\n## Assumptions & Evidence Gaps\n/.test(trimmedInput));
 
   if (alreadySkeletonZh || alreadySkeletonEn) {
     cleanedText = trimmedInput;

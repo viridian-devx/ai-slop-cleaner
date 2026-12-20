@@ -55,9 +55,12 @@ function zh(
  */
 export const ZH_RULES: SlopRule[] = [
   // Opening / Closing fluff & disclaimers
-  zh('oc-1', 'opening_closing_fluff', 3, '(?:好的[，,。!！]?\\s*)?这是一个(?:非常|很|十分)?(?:好|棒|深刻|有价值|值得思考)的问题[，,。!！]?', '典型 AI 讨好式开场白，无任何信息增量', { stripAt: 'gentle', stripMode: 'sentence' }),
+  zh('oc-1', 'opening_closing_fluff', 3, '(?:(?:好的|当然(?:可以)?)[，,。!！]?\\s*)?这是一个(?:非常|很|十分)?(?:好|棒|深刻|有价值|值得思考)的问题[，,。!！]?', '典型 AI 讨好式开场白，无任何信息增量', { stripAt: 'gentle', stripMode: 'sentence' }),
   zh('oc-2', 'opening_closing_fluff', 3, '当然[，,]?\\s*(?:我很乐意|让我来|下面我)(?:为你|为您|来|详细)?(?:解答|介绍|分析|梳理|说明|拆解)[。，,:：]?', '客套开场过渡，可直接进入结论', { stripAt: 'gentle', stripMode: 'sentence' }),
-  zh('oc-3', 'opening_closing_fluff', 3, '希望(?:以上|这些|上述)(?:信息|内容|分析|建议)(?:能够|可以|能)?(?:对[你您]有所|对[你您]有?|有所)帮助[。!！~]*', '机械客套收尾语', { stripAt: 'gentle', stripMode: 'sentence' }),
+  zh('oc-3', 'opening_closing_fluff', 3, '希望(?:以上|这些|上述|这)(?:信息|内容|分析|建议)?(?:能够|可以|能)?(?:对[你您]有所|对[你您]有?|帮到[你您]|有所)(?:帮助)?[。!！~]*', '机械客套收尾语', { stripAt: 'gentle', stripMode: 'sentence' }),
+  zh('oc-24', 'opening_closing_fluff', 3, '^(?:好的[，,。!！]+\\s*(?:没问题[，,。!！]+\\s*)?(?:下面(?:为您|为你|是)(?:起草|整理|优化|生成|准备)[^：:\\n]{0,30}[：:]?)?)', 'AI 应答式开场套话，可直接展示正文', { stripAt: 'gentle', replacement: '' }),
+  zh('oc-25', 'opening_closing_fluff', 3, '亲爱的用户[，,]\\s*非常理解您[^！!。\\n]{0,25}[！!。]?', '过度安抚的客服开场模板', { stripAt: 'gentle', replacement: '' }),
+  zh('oc-26', 'opening_closing_fluff', 2, '祝[你您](?:生活|工作|一切)(?:愉快|顺利)[！!。~]*', '通用客套结语，可省略', { stripAt: 'gentle', replacement: '' }),
   zh('oc-4', 'opening_closing_fluff', 3, '(?:如果[你您]还?有(?:任何|其他)?(?:问题|疑问|需求)[，,]?\\s*)?(?:欢迎)?随时(?:告诉我|提问|交流|沟通|联系我)[。!！~]*', '标准客服式结尾套话', { stripAt: 'gentle', stripMode: 'sentence' }),
   zh('oc-5', 'opening_closing_fluff', 2, '总而言之[，,]?', '机械总结引导词，删除后结论更干脆', { stripAt: 'gentle', replacement: '' }),
   zh('oc-6', 'opening_closing_fluff', 2, '综上所述[，,]?', '八股式总结开场', { stripAt: 'gentle', replacement: '' }),
@@ -167,15 +170,17 @@ export const ZH_RULES: SlopRule[] = [
 export const EN_RULES: SlopRule[] = [
   // Opening / Closing fluff
   en('oc-1', 'opening_closing_fluff', 3, "\\b(?:that'?s|what) a (?:great|fantastic|excellent|thoughtful|insightful|wonderful) question[!.,]?", 'Classic sycophantic LLM opener with zero information value', { stripAt: 'gentle', stripMode: 'sentence' }),
-  en('oc-2', 'opening_closing_fluff', 3, "\\b(?:certainly|absolutely|of course|sure)[!,.]?\\s*(?:i(?:'d| would) be happy to|let'?s|here(?:'s| is))[^.!?\\n]*[.!?:]?", 'Polite conversational filler opener; lead with the answer', { stripAt: 'gentle', stripMode: 'sentence' }),
+  en('oc-2', 'opening_closing_fluff', 3, "\\b(?:certainly|absolutely|of course|sure(?: thing)?)[!,.]?\\s*(?:(?:i(?:'d| would) be (?:happy|delighted) to|let'?s|here(?:'s| is)|great question)[^.!?\\n]*[.!?:]?\\s*)+", 'Polite conversational filler opener; lead with the answer', { stripAt: 'gentle', replacement: '' }),
+  en('oc-23', 'opening_closing_fluff', 3, "(?:\\b(?:hi|hello|dear)\\s+[A-Z][a-z]+[,!]?\\s*)?\\bi\\s+(?:truly\\s+|sincerely\\s+)?hope\\s+this\\s+(?:email|message|note)\\s+finds\\s+you\\s+well[^.!?\\n]*[.!?]?", 'Boilerplate email pleasantry; lead with the request', { stripAt: 'gentle', replacement: '' }),
+  en('oc-24', 'opening_closing_fluff', 2, "\\b(?:warmest|best|kindest)\\s+regards,\\s*[A-Z][a-z]+\\.?\\s*$", 'Generic closing sign-off boilerplate', { stripAt: 'gentle', replacement: '' }),
   en('oc-3', 'opening_closing_fluff', 3, '\\bi hope (?:this|that) (?:helps|answers your question|provides clarity|is useful)[!.,\\s]*', 'Boilerplate chatbot sign-off', { stripAt: 'gentle', stripMode: 'sentence' }),
-  en('oc-4', 'opening_closing_fluff', 3, '\\b(?:please )?(?:feel free to|don\'?t hesitate to) (?:ask|reach out|let me know)[^.!?\\n]*[.!?]?', 'Generic customer-support closing fluff', { stripAt: 'gentle', stripMode: 'sentence' }),
+  en('oc-4', 'opening_closing_fluff', 3, "\\b(?:please )?(?:(?:feel free to|don'?t hesitate to) (?:ask|reach out|let me know)|let me know if you(?:'d| would) like)[^.!?\\n]*[.!?]?", 'Generic customer-support closing fluff', { stripAt: 'gentle', stripMode: 'sentence' }),
   en('oc-5', 'opening_closing_fluff', 2, '\\bin conclusion,\\s*', 'Formulaic essay closing transition', { stripAt: 'gentle', replacement: '' }),
   en('oc-6', 'opening_closing_fluff', 2, '\\bto summarize,\\s*', 'Redundant summary signpost', { stripAt: 'gentle', replacement: '' }),
   en('oc-7', 'opening_closing_fluff', 2, '\\bto sum up,\\s*', 'Redundant summary signpost', { stripAt: 'gentle', replacement: '' }),
-  en('oc-8', 'opening_closing_fluff', 2, "\\bit'?s (?:important|worth|crucial|essential) to (?:note|remember|mention|keep in mind) that\\s*", ' Throat-clearing framing; state the point directly', { stripAt: 'gentle', replacement: '' }),
+  en('oc-8', 'opening_closing_fluff', 2, "\\b(?:it'?s|it is) (?:important|worth|crucial|essential) (?:to (?:note|remember|mention|keep in mind)|noting)(?: that)?\\s*", 'Throat-clearing framing; state the point directly', { stripAt: 'gentle', replacement: '' }),
   en('oc-9', 'opening_closing_fluff', 2, '\\bneedless to say,\\s*', 'Contradictory filler — if needless, omit it', { stripAt: 'gentle', replacement: '' }),
-  en('oc-10', 'opening_closing_fluff', 3, "\\bin today'?s (?:fast-paced|ever-evolving|rapidly changing|digital|dynamic|modern|competitive) (?:world|landscape|era|environment),?\\s*", 'Stereotypical empty AI scene-setter', { stripAt: 'gentle', replacement: '' }),
+  en('oc-10', 'opening_closing_fluff', 3, "\\bin today'?s (?:fast-paced|ever-evolving|rapidly changing|digital|dynamic|modern|competitive)(?:\\s+(?:digital|modern|competitive))? (?:world|landscape|era|environment),?\\s*", 'Stereotypical empty AI scene-setter', { stripAt: 'gentle', replacement: '' }),
   en('oc-11', 'opening_closing_fluff', 3, '\\bas an ai(?: language model| assistant)?,?\\s*', 'AI self-reference disclaimer', { stripAt: 'gentle', stripMode: 'sentence' }),
   en('oc-12', 'opening_closing_fluff', 2, '\\bwithout further ado,\\s*', 'Presentation filler', { stripAt: 'gentle', replacement: '' }),
   en('oc-13', 'opening_closing_fluff', 2, "\\blet'?s (?:dive|jump|unpack|take a closer look) (?:right )?in(?:to [^.,!?\\n]+)?[.!:,]?", 'Stage-direction opener with no facts', { stripAt: 'gentle', stripMode: 'sentence' }),
@@ -218,7 +223,10 @@ export const EN_RULES: SlopRule[] = [
   en('ec-6', 'empty_claim', 2, '\\bholistic(?:ally)?\\b', 'Vague umbrella adjective', { stripMode: 'keep_flag' }),
   en('ec-7', 'empty_claim', 2, '\\bpivotal\\b', 'Overused AI intensifier', { stripAt: 'balanced', replacement: 'key' }),
   en('ec-8', 'empty_claim', 2, '\\bfoster(?:s|ed|ing)?\\b', 'Generic abstract verb — specify the action', { stripMode: 'keep_flag' }),
-  en('ec-9', 'empty_claim', 2, '\\bleverag(?:e|es|ed|ing)\\b', 'Corporate filler for "use"', { stripAt: 'balanced', replacement: 'use' }),
+  en('ec-9a', 'empty_claim', 2, '\\bleveraging\\b', 'Corporate filler for "using"', { stripAt: 'balanced', replacement: 'using' }),
+  en('ec-9b', 'empty_claim', 2, '\\bleveraged\\b', 'Corporate filler for "used"', { stripAt: 'balanced', replacement: 'used' }),
+  en('ec-9c', 'empty_claim', 2, '\\bleverages\\b', 'Corporate filler for "uses"', { stripAt: 'balanced', replacement: 'uses' }),
+  en('ec-9', 'empty_claim', 2, '\\bleverage\\b', 'Corporate filler for "use"', { stripAt: 'balanced', replacement: 'use' }),
   en('ec-10', 'empty_claim', 3, '\\bunlock(?:s|ed|ing)? (?:the )?(?:full )?potential\\b', 'Marketing cliché lacking specific outcome', { stripMode: 'keep_flag' }),
   en('ec-11', 'empty_claim', 3, '\\bseamless(?:ly)?\\b', 'Unverified smoothness claim', { stripAt: 'balanced', replacement: '' }),
   en('ec-12', 'empty_claim', 2, '\\brobust(?!\\s+(?:coffee|tea|wine|beer|espresso|roast|flavor|aroma|broth|cheese|taste|brew))\\b', 'Vague engineering praise; specify limits/tests/SLAs', { stripMode: 'keep_flag' }),
@@ -237,7 +245,10 @@ export const EN_RULES: SlopRule[] = [
   en('ec-25', 'empty_claim', 2, '\\btestament to\\b', 'Signature LLM rhetorical flourish', { stripMode: 'keep_flag' }),
   en('ec-26', 'empty_claim', 2, '\\bbeacon of\\b', 'Purple-prose AI metaphor', { stripMode: 'keep_flag' }),
   en('ec-27', 'empty_claim', 2, '\\bever[- ]evolving\\b', 'Filler adjective', { stripAt: 'balanced', replacement: 'changing' }),
-  en('ec-28', 'empty_claim', 2, '\\bunderscor(?:e|es|ed|ing)\\b', 'High-frequency AI verb ("shows" is clearer)', { stripAt: 'balanced', replacement: 'shows' }),
+  en('ec-28a', 'empty_claim', 2, '\\bunderscoring\\b', 'High-frequency AI verb ("showing" is clearer)', { stripAt: 'balanced', replacement: 'showing' }),
+  en('ec-28b', 'empty_claim', 2, '\\bunderscored\\b', 'High-frequency AI verb ("showed" is clearer)', { stripAt: 'balanced', replacement: 'showed' }),
+  en('ec-28c', 'empty_claim', 2, '\\bunderscores\\b', 'High-frequency AI verb ("shows" is clearer)', { stripAt: 'balanced', replacement: 'shows' }),
+  en('ec-28', 'empty_claim', 2, '\\bunderscore\\b', 'High-frequency AI verb ("show" is clearer)', { stripAt: 'balanced', replacement: 'show' }),
   en('ec-29', 'empty_claim', 2, '\\bnavigat(?:e|es|ed|ing) the complexit(?:y|ies)\\b', 'Vague corporate trope', { stripMode: 'keep_flag' }),
   en('ec-30', 'empty_claim', 2, '\\bactionable insights?\\b', 'Buzzphrase — state the actual decision/action', { stripMode: 'keep_flag' }),
   en('ec-31', 'empty_claim', 2, '\\bbest[- ]in[- ]class\\b', 'Unsubstantiated superlative', { stripMode: 'keep_flag' }),
@@ -359,6 +370,14 @@ export function scanSlopRules(
       if (rule.id.endsWith('st-5') || rule.id.endsWith('st-7')) {
         const totalEm = (text.match(/—/g) ?? []).length;
         if (totalEm < 3) continue;
+      }
+      // Preserve formal transitions in legal / specification prose (e.g., "Section 4.2 ... Furthermore, ...")
+      if (
+        lang === 'en' &&
+        (rule.id === 'en-tr-1' || rule.id === 'en-tr-2') &&
+        /\b(?:section|clause|article)\s+\d+|\btakes effect\b|\bmust submit\b|\bshall\b|\bpursuant to\b/i.test(text)
+      ) {
+        continue;
       }
       if (isWhitelisted(quote, whitelist)) continue;
       rawMatches.push({

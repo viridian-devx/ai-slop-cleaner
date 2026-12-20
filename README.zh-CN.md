@@ -38,7 +38,7 @@
 ```bash
 npm install
 npm run dev          # 启动本地预览 http://localhost:1420
-npm test             # 运行 Layer 1 + Layer 2 测试（18 个文件，185 条用例）
+npm test             # 运行 Layer 1 + Layer 2 测试（18 个文件，187 条用例）
 npm run test:e2e     # 运行 Layer 3 Playwright 冒烟测试（3 条，复用本机 Chrome）
 npm run lint         # TypeScript 类型检查
 npm run build        # 构建生产产物（零 >500 kB chunk 警告）

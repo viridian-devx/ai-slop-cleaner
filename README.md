@@ -39,7 +39,7 @@ AntiSlop Studio unifies four complementary tools behind a single editorial sideb
 ```bash
 npm install
 npm run dev          # http://localhost:1420
-npm test             # Vitest Layer 1 + Layer 2 tests (185 tests across 18 files)
+npm test             # Vitest Layer 1 + Layer 2 tests (187 tests across 18 files)
 npm run test:e2e     # Playwright Layer 3 smoke suite (3 tests via local Chrome)
 npm run lint         # TypeScript check (tsc --noEmit)
 npm run build        # Production web bundle (zero >500 kB chunk warnings)

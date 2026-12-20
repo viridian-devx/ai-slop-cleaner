@@ -35,7 +35,7 @@ function getZhRules(style: RewriteStyle): ReplacementRule[] {
     { pattern: /——/g, replace: '，', label: '减少破折号强调', minIntensity: 'balanced' },
     { pattern: /然而[，,]?/g, replace: casual ? '不过，' : '但', label: '柔和化「然而」', minIntensity: 'balanced' },
     { pattern: /是一把双刃剑/g, replace: '既有收益也有代价', label: '替换陈词滥调「双刃剑」', minIntensity: 'light' },
-    { pattern: /换句话说[，,]?/g, replace: '也就是说，', label: '自然化「换句话说」', minIntensity: 'deep' },
+    { pattern: /换句话说[，,]?/g, replace: '', label: '移除「换句话说」', minIntensity: 'deep' },
     { pattern: /由此不难看出[，,]?|我们不难发现[，,]?/g, replace: '', label: '移除「不难发现/不难看出」' },
     { pattern: /从本质上讲[，,]?|从某种意义上(?:说|讲)?[，,]?/g, replace: '', label: '精简抽象起手词' },
     { pattern: /扮演着举足轻重的角色/g, replace: academic ? '占重要地位' : '很关键', label: '替换「举足轻重的角色」' },

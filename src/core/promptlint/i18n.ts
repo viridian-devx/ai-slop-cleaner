@@ -1,9 +1,12 @@
 import type { IssueType, Locale, Scenario } from './types';
 
 export function detectPromptLocale(text: string, fallback: Locale = 'zh'): Locale {
-  const cjk = (text.match(/[\u3400-\u4dbf\u4e00-\u9fff]/g) ?? []).length;
-  const latin = (text.match(/[A-Za-z]/g) ?? []).length;
+  // Ignore placeholders, code blocks, and inline code so ZH tech prompts with SQL/TS/vars stay ZH
+  const prose = text.replace(/```[\s\S]*?(?:```|$)|`[^`\n]+`|\{\{[^}\n]*\}\}/g, ' ');
+  const cjk = (prose.match(/[\u3400-\u4dbf\u4e00-\u9fff]/g) ?? []).length;
+  const latin = (prose.match(/[A-Za-z]/g) ?? []).length;
   if (cjk === 0 && latin === 0) return fallback;
+  if (cjk >= 6) return 'zh';
   if (cjk >= 4 && cjk * 2.5 >= latin) return 'zh';
   if (latin > cjk * 2.5) return 'en';
   return fallback;

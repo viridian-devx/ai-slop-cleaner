@@ -77,4 +77,55 @@ describe('40,000-input fuzz audit regressions', () => {
     expect(runLocalDiagnosis(cleanZh, 'agent', 'zh').score).toBeGreaterThanOrEqual(88);
     expect(runLocalDiagnosis(cleanZh, 'academic', 'zh').score).toBeGreaterThanOrEqual(88);
   });
+
+  it('800k semantic audit: Slop Cleaner verb inflection, email openers, legal guard, and skeleton stub', () => {
+    const en1 = runLocalCleaner(
+      'Certainly! Great question. Leveraging a holistic approach, these findings underscore a real shift. Let me know if you\'d like me to adjust anything!',
+      'en',
+      { mode: 'article' }
+    );
+    expect(en1.cleaned_text).toContain('Using a holistic approach');
+    expect(en1.cleaned_text).toContain('findings show');
+    expect(en1.cleaned_text).not.toContain('Certainly');
+    expect(en1.cleaned_text).not.toContain('adjust anything');
+
+    const enMail = runLocalCleaner(
+      'Hi Sarah, I truly hope this email finds you well.\n\nInvoice #4082 for $2,340 is due December 10.',
+      'en',
+      { mode: 'article' }
+    );
+    expect(enMail.cleaned_text).not.toContain('Hi Sarah, I truly');
+    expect(enMail.cleaned_text).toContain('$2,340');
+
+    const legal =
+      'Section 4.2 takes effect on January 1, 2027. Any contractor billing more than $5,000 must submit receipts. Furthermore, if variance exceeds 15%, email ap@northwind.io.';
+    expect(runLocalCleaner(legal, 'en', { mode: 'article' }).cleaned_text).toBe(legal);
+
+    const zhOpener = runLocalCleaner(
+      '当然可以！这是一个非常好的问题。Q4 收入增长 18.4%。希望这能帮到您！',
+      'zh',
+      { mode: 'article' }
+    );
+    expect(zhOpener.cleaned_text).toBe('Q4 收入增长 18.4%。');
+
+    const skelEmpty = runLocalCleaner('好的！希望以上信息对你有所帮助！', 'zh', { mode: 'skeleton' });
+    expect(runLocalCleaner(skelEmpty.cleaned_text, 'zh', { mode: 'skeleton' }).cleaned_text).toBe(
+      skelEmpty.cleaned_text
+    );
+  });
+
+  it('800k semantic audit: PromptLint keeps ZH SQL prompts in Chinese and avoids CREATE TABLE false hits', () => {
+    const zhSql = runLocalDiagnosis(
+      '根据这个 CREATE TABLE orders 表结构写 SQL 查询。\n输入：{{code_snippet}}',
+      'coding',
+      'zh'
+    );
+    expect(zhSql.optimized_standard).toContain('输出：');
+    expect(zhSql.optimized_detailed).toContain('## 交付前自检');
+    expect(zhSql.detected_outputs?.some((o) => o.includes('SQL'))).toBe(true);
+    expect(zhSql.detected_outputs?.some((o) => o.includes('Markdown 表格'))).toBe(false);
+
+    const recipe = runLocalDiagnosis('写一份 2 人份晚餐菜谱，不要太辣。', 'general', 'zh');
+    expect(recipe.detected_inputs?.some((i) => i.includes('预算'))).toBe(true);
+  });
 });
