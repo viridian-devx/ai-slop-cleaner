@@ -610,6 +610,15 @@ export function runLocalLint(
     'conflict-audience': /分层约定[:：]|先通俗总结|layering rule:|simple summary first/i,
     'conflict-certainty': /事实分区[:：]|事实与推测分区|grounding rule:|split facts from assumptions/i,
     'conflict-format': /格式裁决[:：]|仅用单一输出格式|format rule:|use one output format only/i,
+    'conflict-numeric-range': /统一为单一字数区间|single length target/i,
+    'conflict-duration': /统一为单一总时长上限|single duration target/i,
+    'conflict-json-prose': /放入 JSON 字段|keep prose inside json/i,
+    'conflict-verbatim-rewrite': /仅修错字不改文风|light copyedit only/i,
+    'conflict-language-mode': /主语言统一为|single primary language/i,
+    'conflict-examples': /举例规则[:：]|example rule:/i,
+    'conflict-source-web': /信息源分区[:：]|source-grounding split/i,
+    'conflict-numbering': /统一编号方式|single list format/i,
+    'conflict-self-correction': /仅按最新修改要求执行|apply latest instruction only/i,
   };
   for (const pair of CONFLICT_PAIRS) {
     if (resolvedMarkers[pair.id]?.test(scanText)) continue;
@@ -817,68 +826,288 @@ export function runLocalLint(
     }
   }
 
-  // 10. Structural / numeric / JSON / language conflicts (powers Conflict Pair Card)
+  // 10. Structural / numeric / JSON / language / constraint conflicts (powers Conflict Pair Card)
   const conflictScan = maskProtectedSpans(text);
+  const pushConflict = (
+    id: string,
+    label: Record<Locale, string>,
+    left: string,
+    right: string,
+    reason: Record<Locale, string>,
+    suggestion: Record<Locale, string>,
+  ) => {
+    if (resolvedMarkers[id]?.test(conflictScan)) return;
+    if (hints.some((h) => h.ruleId === id)) return;
+    hints.push({
+      id,
+      ruleId: id,
+      type: 'conflict',
+      label: label[promptLocale],
+      quote: `${left.trim()} ↔ ${right.trim()}`,
+      reason: reason[promptLocale],
+      suggestion: suggestion[promptLocale],
+    });
+  };
+
   // 10a. Numeric length contradiction (e.g. 不超过100字 vs 至少写够300字)
   const maxLenMatch = conflictScan.match(/(?:不超过|最多|≤|<=|under|at most|max(?:imum)?)\s*(\d{2,5})\s*(?:字|words?|chars?)/i);
   const minLenMatch = conflictScan.match(/(?:至少(?:得?写够)?|不少于|≥|>=|at least|minimum|min)\s*(\d{2,5})\s*(?:字|words?|chars?)/i);
   if (maxLenMatch && minLenMatch && Number(maxLenMatch[1]) < Number(minLenMatch[1])) {
-    hints.push({
-      id: 'conflict-numeric-range',
-      ruleId: 'conflict-numeric-range',
-      type: 'conflict',
-      label: `${maxLenMatch[1]} vs ${minLenMatch[1]}`,
-      quote: `${maxLenMatch[0].trim()} vs ${minLenMatch[0].trim()}`,
-      reason:
-        promptLocale === 'en'
-          ? 'Minimum length exceeds maximum length — impossible to satisfy.'
-          : '字数下限高于上限，模型无法同时满足。',
-      suggestion:
-        promptLocale === 'en'
-          ? 'Keep a single clear length range or cap.'
-          : '统一为单一字数区间或上限。',
-    });
+    pushConflict(
+      'conflict-numeric-range',
+      { zh: `${maxLenMatch[1]} vs ${minLenMatch[1]}`, en: `${maxLenMatch[1]} vs ${minLenMatch[1]}` },
+      maxLenMatch[0],
+      minLenMatch[0],
+      {
+        zh: '字数下限高于上限，模型无法同时满足。',
+        en: 'Minimum length exceeds maximum length — impossible to satisfy.',
+      },
+      {
+        zh: '统一为单一字数区间或上限。',
+        en: 'Keep a single clear length range or cap.',
+      },
+    );
+  }
+
+  // 10a-2. Cross-unit duration conflict (e.g. under 20 minutes vs 18-hour simmering)
+  const toMinutes = (num: number, unit: string): number => {
+    const u = unit.toLowerCase();
+    if (/^(?:s|sec|secs|second|seconds|秒)$/.test(u)) return num / 60;
+    if (/^(?:h|hr|hrs|hour|hours|小时|钟头)$/.test(u)) return num * 60;
+    if (/^(?:d|day|days|天)$/.test(u)) return num * 1440;
+    return num;
+  };
+  const maxDurMatch = conflictScan.match(
+    /(?:(?:under|within|less than|at most|max(?:imum)?|不超过|最多)\s*(\d+(?:\.\d+)?)\s*[-]?\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?|days?|秒|分钟|小时|天)|(\d+(?:\.\d+)?)\s*(秒|分钟|小时|天)\s*(?:以内|内|以下))/i,
+  );
+  const durReqRe = /(\d+(?:\.\d+)?)\s*[-]?\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?|days?|秒|分钟|小时|天)(?=\s*(?:simmer|bake|boil|cook|chill|marinate|rest|慢炖|炖|煮|烤|腌|冷藏|等待|耗时|时长)|\b)/gi;
+  if (maxDurMatch) {
+    const capVal = Number(maxDurMatch[1] ?? maxDurMatch[3]);
+    const capUnit = maxDurMatch[2] ?? maxDurMatch[4];
+    const capMin = toMinutes(capVal, capUnit);
+    let dm: RegExpExecArray | null;
+    while ((dm = durReqRe.exec(conflictScan)) !== null) {
+      if (dm[0] === maxDurMatch[0]) continue;
+      const reqMin = toMinutes(Number(dm[1]), dm[2]);
+      if (reqMin > capMin * 1.5) {
+        pushConflict(
+          'conflict-duration',
+          { zh: '时长上限矛盾', en: 'Duration conflict' },
+          maxDurMatch[0],
+          dm[0],
+          {
+            zh: '总时长上限短于步骤本身所需时间。',
+            en: 'A required step exceeds the stated total time limit.',
+          },
+          {
+            zh: '统一时长上限，或注明“不含静置/慢炖时间”。',
+            en: 'Align the time cap or separate active prep from passive time.',
+          },
+        );
+        break;
+      }
+    }
   }
 
   // 10b. Pure JSON vs prose explanation outside JSON
-  const pureJsonMatch = conflictScan.match(/(?:只输出|仅输出|纯)\s*(?:合法\s*)?JSON|output only\s+json|return only\s+json/i);
+  const pureJsonMatch = conflictScan.match(/(?:只输出|仅输出|输出纯|纯)\s*(?:合法\s*)?JSON|output only\s+json|return only\s+json/i);
   const extraProseMatch = conflictScan.match(/(?:在\s*JSON\s*外面|额外|顺便).*?(?:详细)?解释|explain (?:outside|around) the json/i);
   if (pureJsonMatch && extraProseMatch) {
+    pushConflict(
+      'conflict-json-prose',
+      { zh: '纯 JSON vs 解释', en: 'JSON vs prose' },
+      pureJsonMatch[0],
+      extraProseMatch[0],
+      {
+        zh: '同时要求“纯 JSON”与“JSON 外解释”，会导致下游解析失败。',
+        en: 'Demanding pure JSON while asking for explanations outside breaks parsing.',
+      },
+      {
+        zh: '把解释放进 JSON 字段（如 `"reason"`），或取消纯 JSON 限制。',
+        en: 'Put explanations inside a JSON field like `"reason"`.',
+      },
+    );
+  }
+
+  // 10c. Output language contradiction (ZH vs EN, incl. "strictly in English + Chinese summary")
+  const zhOnly = conflictScan.match(/(?:用|以)中文回答|全中文|strictly in chinese|only in chinese|chinese summary/i);
+  const enOnly = conflictScan.match(/(?:正文|回答)?(?:必须)?全英文(?:输出)?|strictly in english|only in english/i);
+  if (zhOnly && enOnly) {
+    pushConflict(
+      'conflict-language-mode',
+      { zh: '中文 vs 英文', en: 'ZH vs EN' },
+      zhOnly[0],
+      enOnly[0],
+      {
+        zh: '输出语言约束自相矛盾（同时要求中文与全英文）。',
+        en: 'Conflicting output language constraints.',
+      },
+      {
+        zh: '明确指定单一主语言，或拆清“结论中文、原文保留英文”。',
+        en: 'Specify one primary output language clearly (e.g., bilingual sections).',
+      },
+    );
+  }
+
+  // 10d. Keep verbatim vs deep rewrite
+  const keepMatch = conflictScan.match(/保持原文一字不变|一字不改|原样保留|keep (?:it )?verbatim|word[- ]for[- ]word/i);
+  const rewriteMatch = conflictScan.match(/深度润色改写|大幅改写|彻底重写|完全改写|deeply rewrite|completely rewrite|heavily rewrite/i);
+  if (keepMatch && rewriteMatch) {
+    pushConflict(
+      'conflict-verbatim-rewrite',
+      { zh: '原文不变 vs 深度改写', en: 'Verbatim vs rewrite' },
+      keepMatch[0],
+      rewriteMatch[0],
+      {
+        zh: '既要求一字不改又要求深度改写，编辑边界无法执行。',
+        en: 'Requests both verbatim preservation and deep rewriting.',
+      },
+      {
+        zh: '二选一：仅修错别字，或保留事实数据后允许改写句式。',
+        en: 'Pick one: proofread only, or keep facts while rewriting phrasing.',
+      },
+    );
+  }
+
+  // 10e. Ban examples vs request N examples
+  const banExMatch = conflictScan.match(/(?:不要|禁止|严禁|勿)举(?:任何)?例|no examples?|do not (?:give|include) examples?/i);
+  const reqExMatch = conflictScan.match(/举\s*\d+\s*个?例(?:子)?|\bgive\s+\d+\s+examples?|\b\d+\s+examples?\b/i);
+  if (banExMatch && reqExMatch) {
+    pushConflict(
+      'conflict-examples',
+      { zh: '禁举例 vs 要例子', en: 'No examples vs examples' },
+      banExMatch[0],
+      reqExMatch[0],
+      {
+        zh: '一边禁止举例一边指定举例数量，指令前后冲突。',
+        en: 'Bans examples while explicitly requesting a count of examples.',
+      },
+      {
+        zh: '写明哪些区块举例、哪些区块禁止举例，或删去其一。',
+        en: 'Specify where examples apply, or remove one conflicting clause.',
+      },
+    );
+  }
+
+  // 10f. Source-only grounding vs web/latest lookup
+  const sourceOnlyMatch = conflictScan.match(/仅(?:依据|基于)(?:摘要|原文|给定材料|本文)|only from (?:the )?(?:provided|given|source)|based solely on/i);
+  const webSearchMatch = conflictScan.match(/联网(?:查|搜索)|查.{0,14}最新|search the web|look up (?:the )?latest|online search/i);
+  if (sourceOnlyMatch && webSearchMatch) {
+    pushConflict(
+      'conflict-source-web',
+      { zh: '仅据原文 vs 联网查新', en: 'Source-only vs web' },
+      sourceOnlyMatch[0],
+      webSearchMatch[0],
+      {
+        zh: '同时要求“仅据原文”与“联网查最新”，信息源边界冲突。',
+        en: 'Mixes closed source-only grounding with live web lookup.',
+      },
+      {
+        zh: '拆成「原文摘要」与「外部最新补充（附来源链接）」两栏。',
+        en: 'Split into “From Provided Text” and “External Latest Updates”.',
+      },
+    );
+  }
+
+  // 10g. Ban numbering vs circled / parenthesized numbers
+  const banNumMatch = conflictScan.match(/(?:不要|禁止|严禁)(?:使用)?(?:任何)?编号|no numbering|no numbered lists?|without numbers/i);
+  const useNumMatch = conflictScan.match(/[①②③④⑤⑥⑦⑧⑨⑩]|\(1\)\s*\(2\)|\b1\)\s*2\)|用\s*1[、.]\s*2/);
+  if (banNumMatch && useNumMatch) {
+    pushConflict(
+      'conflict-numbering',
+      { zh: '禁编号 vs 变体编号', en: 'No numbering vs numbered' },
+      banNumMatch[0],
+      useNumMatch[0],
+      {
+        zh: '禁止编号的同时要求使用序号标记（如 ①②③ 或 (1)(2)）。',
+        en: 'Bans numbering while demanding circled or parenthesized numbers.',
+      },
+      {
+        zh: '统一为无序项目符号或单一编号格式。',
+        en: 'Commit to either unnumbered bullets or one numbering style.',
+      },
+    );
+  }
+
+  // 11. Double-negation ambiguity (e.g., 别只改错别字不改逻辑 / without making it not engaging)
+  const doubleNegMatch = conflictScan.match(
+    /别只[^，。；\n]{1,12}不|不要不[\u4e00-\u9fff]{1,6}|\bwithout\s+(?:making|being|keeping)\s+(?:it\s+)?not\b|\bnot\s+un[a-z]{3,}\b/i,
+  );
+  if (doubleNegMatch) {
     hints.push({
-      id: 'conflict-json-prose',
-      ruleId: 'conflict-json-prose',
-      type: 'conflict',
-      label: promptLocale === 'en' ? 'JSON vs prose' : '纯 JSON vs 解释',
-      quote: `${pureJsonMatch[0].trim()} vs ${extraProseMatch[0].trim()}`,
+      id: 'double-negation',
+      ruleId: 'double-negation',
+      type: 'vague_term',
+      label: promptLocale === 'en' ? 'Double negation' : '双重否定/语序绕口',
+      quote: doubleNegMatch[0].trim(),
       reason:
         promptLocale === 'en'
-          ? 'Demanding pure JSON while asking for explanations outside breaks parsing.'
-          : '同时要求“纯 JSON”与“JSON 外解释”，会导致下游解析失败。',
+          ? 'Double negatives obscure what the model should actually preserve or change.'
+          : '双重否定表达绕口，模型容易误判真正要改还是保留的对象。',
       suggestion:
         promptLocale === 'en'
-          ? 'Put explanations inside a JSON field like `"reason"`.'
-          : '把解释放进 JSON 字段（如 `"reason"`），或取消纯 JSON 限制。',
+          ? 'Rewrite as a positive requirement (e.g., “keep it engaging”).'
+          : '改为正向陈述（如“同时修正错别字与逻辑问题”）。',
+      start: doubleNegMatch.index,
+      end: (doubleNegMatch.index ?? 0) + doubleNegMatch[0].length,
     });
   }
 
-  // 10c. Output language contradiction (ZH vs EN)
-  const zhOnly = conflictScan.match(/(?:用|以)中文回答|全中文|strictly in chinese|only in chinese/i);
-  const enOnly = conflictScan.match(/(?:正文|回答)?(?:必须)?全英文(?:输出)?|strictly in english|only in english/i);
-  if (zhOnly && enOnly) {
+  // 12. Mid-prompt self-correction (e.g., "wait no", "不对，其实")
+  const selfCorrMatch = conflictScan.match(
+    /([^，。；\n]{2,24}[，,\s]+(?:wait\s*,?\s*no|actually\s+never\s*mind|scratch that|不对[，,\s]*其实|算了[，,\s]*(?:还是|改用|不用)))/i,
+  );
+  if (selfCorrMatch) {
+    const start = selfCorrMatch.index ?? 0;
+    const end = start + selfCorrMatch[0].length;
     hints.push({
-      id: 'conflict-language-mode',
-      ruleId: 'conflict-language-mode',
+      id: 'self-correction',
+      ruleId: 'self-correction',
       type: 'conflict',
-      label: promptLocale === 'en' ? 'ZH vs EN' : '中文 vs 英文',
-      quote: `${zhOnly[0].trim()} vs ${enOnly[0].trim()}`,
+      label: promptLocale === 'en' ? 'Mid-prompt reversal' : '中途改口',
+      quote: `${selfCorrMatch[0].trim()} ↔ ${text.slice(end, end + 18).trim() || '...'}`,
       reason:
         promptLocale === 'en'
-          ? 'Conflicting output language constraints.'
-          : '输出语言约束自相矛盾（同时要求中文与全英文）。',
+          ? 'Leaving discarded first thoughts in the prompt confuses priority.'
+          : '保留被推翻的前半句会干扰模型判断最终要求。',
       suggestion:
         promptLocale === 'en'
-          ? 'Specify one primary output language clearly (e.g., bilingual sections).'
-          : '明确指定单一主语言，或拆清“结论中文、原文保留英文”。',
+          ? 'Delete the retracted clause and keep only the final instruction.'
+          : '删去废弃前半句，只保留最终指令。',
+      start,
+      end,
+    });
+  }
+
+  // 13. Incomplete prompt / constraints-only with no core task verb
+  const isTruncated =
+    text.length <= 32 &&
+    /(?:翻译成|改写成|写成|总结成|转换成|输出为|请帮我|帮我把|translate into|rewrite as|convert to|summarize this into)\s*$/i.test(
+      conflictScan,
+    );
+  const hasConstraintWord =
+    /(?:别太长|不要太长|用表格|禁编造|禁止编造|不要解释|只输出|no fluff|use a table|never fabricate|max \d+ words)/i.test(
+      conflictScan,
+    );
+  const hasTaskVerb =
+    /(?:写|总结|概括|压成|翻译|分析|检查|排查|改写|润色|重构|对比|比较|生成|解释|说明|修复|评估|列出|列\s*\d+|推荐|策划|提取|筛选|回答|起草|优化|设计|write|summarize|translate|analyze|inspect|debug|fix|explain|compare|generate|draft|list|review|build|create|rewrite|extract|plan|answer|audit)/i.test(
+      conflictScan,
+    );
+  if (isTruncated || (text.length <= 45 && hasConstraintWord && !hasTaskVerb)) {
+    hints.push({
+      id: 'incomplete-prompt',
+      ruleId: 'incomplete-prompt',
+      type: 'missing_constraint',
+      label: promptLocale === 'en' ? 'Incomplete task' : '指令残缺/缺主任务',
+      quote: null,
+      reason:
+        promptLocale === 'en'
+          ? 'Prompt is truncated or lists constraints without stating the actual task.'
+          : '指令语义截断，或只有约束条件而缺少明确的核心任务动作。',
+      suggestion:
+        promptLocale === 'en'
+          ? 'State the verb + target input before adding constraints.'
+          : '先补全“动作 + 处理对象”，再补充篇幅/格式约束。',
     });
   }
 
@@ -911,6 +1140,7 @@ export function computeLocalScore(input: string, hints: LocalHint[]): number {
   if (text.includes('\n')) score += 2;
   if (text.length < 12) score -= 18;
   if (hints.some((h) => h.type === 'conflict')) score = Math.min(score, 60);
+  if (hints.some((h) => h.ruleId === 'incomplete-prompt')) score = Math.min(score, 48);
 
   return Math.max(10, Math.min(99, Math.round(score)));
 }

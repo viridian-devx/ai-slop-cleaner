@@ -50,7 +50,7 @@ export function extractConflictPairs(issues: PromptIssue[]): ConflictPair[] {
     .map((issue, idx) => {
       const rawQuote = (issue.quote ?? '').trim();
       const parts = rawQuote
-        .split(/\s*(?:vs\.?|VS\.?|\/|与|和|同时|又要求|却又|\|)\s*/)
+        .split(/\s*(?:↔|vs\.?|VS\.?|\/|与|和|同时|又要求|却又|\|)\s*/)
         .map((p) => p.trim())
         .filter(Boolean);
 

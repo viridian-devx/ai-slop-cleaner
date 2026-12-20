@@ -7,7 +7,7 @@ const KEYS = {
   history: 'antislop_history_v1',
 } as const;
 
-export const MAX_HISTORY_ITEMS = 60;
+export const MAX_HISTORY_ITEMS = 50;
 
 export function getDefaultProfiles(): ApiProfile[] {
   const ollama = PROVIDER_PRESETS.find((p) => p.id === 'ollama')!;

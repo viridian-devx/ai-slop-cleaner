@@ -42,6 +42,7 @@ import {
   runPromptLintLlm,
 } from './core/llm';
 import {
+  MAX_HISTORY_ITEMS,
   loadHistory,
   loadSettings,
   loadTheme,
@@ -74,7 +75,7 @@ const HistoryDrawer = lazy(() =>
   import('./components/HistoryDrawer').then((m) => ({ default: m.HistoryDrawer }))
 );
 
-export const MAX_HISTORY_ITEMS = 50;
+export { MAX_HISTORY_ITEMS };
 
 function WorkspaceFallback() {
   return (

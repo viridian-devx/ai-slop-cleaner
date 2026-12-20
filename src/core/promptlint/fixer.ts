@@ -116,6 +116,7 @@ const DELETE_RULE_IDS = new Set([
   'persona-en',
   'fluff-en',
   'polite-en',
+  'self-correction',
 ]);
 
 const CONFLICT_PATCH: Record<string, Record<Locale, string>> = {
@@ -125,6 +126,14 @@ const CONFLICT_PATCH: Record<string, Record<Locale, string>> = {
   'conflict-audience': { zh: '先通俗总结，后附技术细节。', en: 'Simple summary first, technical note after.' },
   'conflict-certainty': { zh: '事实与推测分区标注。', en: 'Split facts from assumptions.' },
   'conflict-format': { zh: '仅用单一输出格式。', en: 'Use one output format only.' },
+  'conflict-numeric-range': { zh: '统一为单一字数区间。', en: 'Use a single length target.' },
+  'conflict-duration': { zh: '统一为单一总时长上限。', en: 'Use a single duration target.' },
+  'conflict-json-prose': { zh: '解释放入 JSON 字段 `"reason"`。', en: 'Keep prose inside JSON field `"reason"`.' },
+  'conflict-verbatim-rewrite': { zh: '仅修错字不改文风。', en: 'Light copyedit only; preserve phrasing.' },
+  'conflict-language-mode': { zh: '主语言统一为单一语言。', en: 'Use a single primary language.' },
+  'conflict-examples': { zh: '举例规则：仅在关键结论后附 1 例。', en: 'Example rule: max 1 example per takeaway.' },
+  'conflict-source-web': { zh: '信息源分区：原文摘要 / 外部最新补充。', en: 'Source-grounding split: provided text / external updates.' },
+  'conflict-numbering': { zh: '统一编号方式（仅用无序列表）。', en: 'Single list format (bullets only).' },
 };
 
 // Strictly shortening/tightening inline replacements
