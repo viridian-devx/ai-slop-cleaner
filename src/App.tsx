@@ -414,6 +414,16 @@ export default function App() {
     setActiveModule('grammar');
     notify(t.toast.handedOff, 'info');
   };
+  const sendToPromptLint = (value: string) => {
+    setPlText(value);
+    setPlAnalyzed('');
+    setPlResult(null);
+    setPlEngine(null);
+    setPlModel(undefined);
+    setPlFallback(null);
+    setActiveModule('promptlint');
+    notify(t.toast.handedOff, 'info');
+  };
 
   const handleEngineChange = (engineMode: EngineMode) => {
     setSettings((prev) => ({ ...prev, engineMode }));
@@ -496,6 +506,7 @@ export default function App() {
             }}
             onSendToHumanizer={sendToHumanizer}
             onSendToGrammar={sendToGrammar}
+            onSendToPromptLint={sendToPromptLint}
             onSwitchLanguage={(next: Language) => setLang(next)}
             onOpenSettings={() => setSettingsOpen(true)}
             onNotify={notify}
@@ -618,6 +629,7 @@ export default function App() {
               setPlModel(undefined);
               setPlFallback(null);
             }}
+            onSendToCleaner={sendToCleaner}
             onSwitchLanguage={(next: Language) => setLang(next)}
             onNotify={notify}
           />

@@ -4,7 +4,7 @@ import {
   Command,
   History,
   Moon,
-  Scissors,
+  PenTool,
   Settings,
   Sun,
   TerminalSquare,
@@ -25,10 +25,13 @@ interface SidebarProps {
   onOpenSettings: () => void;
 }
 
-const MODULES: Array<{ id: ActiveModule; icon: React.FC<{ className?: string }> }> = [
-  { id: 'cleaner', icon: Scissors },
+const HUMAN_MODULES: Array<{ id: ActiveModule; icon: React.FC<{ className?: string }> }> = [
+  { id: 'cleaner', icon: PenTool },
   { id: 'humanizer', icon: Waves },
   { id: 'grammar', icon: CheckCheck },
+];
+
+const MODEL_MODULES: Array<{ id: ActiveModule; icon: React.FC<{ className?: string }> }> = [
   { id: 'promptlint', icon: TerminalSquare },
 ];
 
@@ -63,44 +66,88 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
         </div>
 
-        <nav className="space-y-1">
-          <div className="mb-2 hidden px-2 text-[10px] font-medium uppercase tracking-[0.12em] text-ink-muted lg:block">
-            {t.sidebar.workspace}
-          </div>
-          {MODULES.map(({ id, icon: Icon }) => {
-            const active = activeModule === id;
-            const meta = t.nav[id];
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => onSelectModule(id)}
-                title={meta.label}
-                className={`group relative flex w-full items-center gap-3 rounded-lg px-2.5 py-2.5 text-left transition ${
-                  active
-                    ? 'bg-surface text-ink shadow-sm ring-1 ring-line-strong'
-                    : 'text-ink-secondary hover:bg-canvas/70 hover:text-ink'
-                }`}
-              >
-                {active && (
-                  <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r bg-accent" />
-                )}
-                <Icon
-                  className={`h-4 w-4 shrink-0 ${
-                    active ? 'text-accent' : 'text-ink-muted group-hover:text-ink-secondary'
+        <nav className="space-y-4">
+          <div className="space-y-1">
+            <div className="mb-1.5 hidden px-2 text-[10px] font-medium uppercase tracking-[0.11em] text-ink-muted lg:block">
+              {t.sidebar.groupHuman}
+            </div>
+            {HUMAN_MODULES.map(({ id, icon: Icon }) => {
+              const active = activeModule === id;
+              const meta = t.nav[id];
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => onSelectModule(id)}
+                  title={meta.label}
+                  className={`group relative flex w-full items-center gap-3 rounded-lg px-2.5 py-2.5 text-left transition ${
+                    active
+                      ? 'bg-surface text-ink shadow-sm ring-1 ring-line-strong'
+                      : 'text-ink-secondary hover:bg-canvas/70 hover:text-ink'
                   }`}
-                />
-                <div className="hidden min-w-0 lg:block">
-                  <div className="truncate text-[13px] font-medium leading-tight">
-                    {meta.label}
+                >
+                  {active && (
+                    <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r bg-accent" />
+                  )}
+                  <Icon
+                    className={`h-4 w-4 shrink-0 ${
+                      active ? 'text-accent' : 'text-ink-muted group-hover:text-ink-secondary'
+                    }`}
+                  />
+                  <div className="hidden min-w-0 lg:block">
+                    <div className="truncate text-[13px] font-medium leading-tight">
+                      {meta.label}
+                    </div>
+                    <div className="mt-0.5 truncate text-[11px] text-ink-muted">
+                      {meta.desc}
+                    </div>
                   </div>
-                  <div className="mt-0.5 truncate text-[11px] text-ink-muted">
-                    {meta.desc}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="space-y-1 border-t border-line pt-3">
+            <div className="mb-1.5 hidden px-2 text-[10px] font-medium uppercase tracking-[0.11em] text-[#2D5D8F] dark:text-[#6CA6DF] lg:block">
+              {t.sidebar.groupModel}
+            </div>
+            {MODEL_MODULES.map(({ id, icon: Icon }) => {
+              const active = activeModule === id;
+              const meta = t.nav[id];
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => onSelectModule(id)}
+                  title={meta.label}
+                  className={`group relative flex w-full items-center gap-3 rounded-md px-2.5 py-2.5 text-left transition ${
+                    active
+                      ? 'bg-surface text-ink shadow-sm ring-1 ring-[#2D5D8F]/30 dark:ring-[#6CA6DF]/35'
+                      : 'text-ink-secondary hover:bg-canvas/70 hover:text-ink'
+                  }`}
+                >
+                  {active && (
+                    <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r bg-[#2D5D8F] dark:bg-[#6CA6DF]" />
+                  )}
+                  <Icon
+                    className={`h-4 w-4 shrink-0 ${
+                      active
+                        ? 'text-[#2D5D8F] dark:text-[#6CA6DF]'
+                        : 'text-ink-muted group-hover:text-[#2D5D8F] dark:group-hover:text-[#6CA6DF]'
+                    }`}
+                  />
+                  <div className="hidden min-w-0 lg:block">
+                    <div className="truncate text-[13px] font-medium leading-tight">
+                      {meta.label}
+                    </div>
+                    <div className="mt-0.5 truncate text-[11px] text-ink-muted">
+                      {meta.desc}
+                    </div>
                   </div>
-                </div>
-              </button>
-            );
-          })}
+                </button>
+              );
+            })}
+          </div>
         </nav>
       </div>
 

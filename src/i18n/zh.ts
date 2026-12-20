@@ -16,6 +16,8 @@ export interface Messages {
   nav: Record<ActiveModule, { label: string; short: string; desc: string }>;
   sidebar: {
     workspace: string;
+    groupHuman: string;
+    groupModel: string;
     history: string;
     commands: string;
     settings: string;
@@ -67,7 +69,16 @@ export interface Messages {
     tryDemo: string;
     slopScore: string;
     lengthDelta: string;
-    tabs: { article: string; skeleton: string; issues: string; diff: string };
+    tabs: { article: string; redpen: string; skeleton: string; issues: string; diff: string };
+    factGuardTitle: string;
+    factGuardAllSafe: string;
+    factGuardMissing: string;
+    protectedFactsCount: string;
+    redpenToggle: string;
+    diffToggle: string;
+    boundaryHint: string;
+    looksLikePrompt: string;
+    switchToPromptLint: string;
     conclusion: string;
     facts: string;
     gaps: string;
@@ -137,6 +148,14 @@ export interface Messages {
     clarityScore: string;
     tokens: string;
     tabs: { concise: string; strict: string; issues: string; diff: string };
+    executability: string;
+    conflictCardTitle: string;
+    conflictLabel: string;
+    conflictsCount: string;
+    syntaxWarnCount: string;
+    boundaryHint: string;
+    looksLikeProse: string;
+    switchToCleaner: string;
     conciseNote: string;
     strictNote: string;
     guardrails: string;
@@ -236,13 +255,15 @@ export const zh: Messages = {
   studioName: 'AntiSlop Studio',
   studioSub: '写作净化工作台',
   nav: {
-    cleaner: { label: '去噪器', short: '去噪', desc: '保留文章感，剔除套话' },
+    cleaner: { label: '去噪器', short: '去噪', desc: 'AI 生成之后 · 红笔脱水' },
     humanizer: { label: '降 AI 率', short: '自然化', desc: '打破均匀节奏与模板词' },
     grammar: { label: '语法校对', short: '校对', desc: '拼写、标点与语病检查' },
-    promptlint: { label: '提示词优化', short: '提示词', desc: '面向 AI：去模糊与补边界' },
+    promptlint: { label: '提示词优化', short: '提示词', desc: '发给 AI 之前 · 指令编译' },
   },
   sidebar: {
     workspace: '工具',
+    groupHuman: 'AI 生成之后 · 给人类看',
+    groupModel: '发给 AI 之前 · 给模型看',
     history: '历史记录',
     commands: '命令面板',
     settings: '设置',
@@ -305,7 +326,16 @@ export const zh: Messages = {
     tryDemo: '载入周报样例',
     slopScore: '含水量',
     lengthDelta: '篇幅变化',
-    tabs: { article: '纯净正文', skeleton: '信息骨架', issues: '废话清单', diff: '改动对比' },
+    tabs: { article: '纯净正文', redpen: '红笔审稿', skeleton: '信息骨架', issues: '废话诊断', diff: '改动对比' },
+    factGuardTitle: '事实保护',
+    factGuardAllSafe: '全部保留',
+    factGuardMissing: '需核对',
+    protectedFactsCount: '受保护事实',
+    redpenToggle: '红笔划删',
+    diffToggle: '逐字对比',
+    boundaryHint: '面向人类阅读：砍客套废话、保文章连贯、零误删事实。',
+    looksLikePrompt: '这段内容更像是发给 AI 的提示词，而非待润色文章。',
+    switchToPromptLint: '一键带去提示词优化 →',
     conclusion: '核心结论',
     facts: '可证伪事实与数据',
     gaps: '假设与缺口',
@@ -387,7 +417,15 @@ export const zh: Messages = {
     tryDemo: '载入提示词样例',
     clarityScore: '清晰度',
     tokens: 'tok',
-    tabs: { concise: '去噪版', strict: '轻边界', issues: '问题清单', diff: '改动对比' },
+    tabs: { concise: '精简指令', strict: '严谨契约', issues: '诊断报告', diff: 'Diff' },
+    executability: '指令可执行度',
+    conflictCardTitle: '逻辑冲突对抗',
+    conflictLabel: '冲突',
+    conflictsCount: '冲突',
+    syntaxWarnCount: '残缺符号',
+    boundaryHint: '面向模型执行：查逻辑冲突、去模糊词、补死约束。',
+    looksLikeProse: '这段内容更像是 AI 生成的正文，而非提问指令。',
+    switchToCleaner: '一键带去去噪器 →',
     conciseNote: '仅删去废话、寒暄、口语垫词与无效修饰，绝不扩写模板。',
     strictNote: '在去噪版基础上补齐最短缺口与关键约束，保持紧凑可执行。',
     guardrails: '约束积木',

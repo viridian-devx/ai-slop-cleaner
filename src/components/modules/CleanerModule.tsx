@@ -37,11 +37,13 @@ import {
 import { computeCompressionPct } from '../../core/diff';
 import { downloadTextFile, generateCleanerMarkdown } from '../../core/export';
 import { useLanguage } from '../../i18n';
+import { detectCrossIntent, extractProtectedFacts } from '../../core/intentDetector';
 import { SlopHighlight } from '../SlopHighlight';
 import { DiffViewer } from '../DiffViewer';
+import { RedPenMarkup } from '../RedPenMarkup';
 import { CATEGORY_STYLES, getRiskTextClass } from '../categoryTheme';
 
-type TabId = 'article' | 'skeleton' | 'issues' | 'diff';
+type TabId = 'article' | 'redpen' | 'skeleton' | 'issues';
 
 interface CleanerModuleProps {
   text: string;
@@ -65,6 +67,7 @@ interface CleanerModuleProps {
   onClear: () => void;
   onSendToHumanizer: (text: string) => void;
   onSendToGrammar: (text: string) => void;
+  onSendToPromptLint: (text: string) => void;
   onSwitchLanguage: (lang: Language) => void;
   onOpenSettings: () => void;
   onNotify: (msg: string, tone?: 'success' | 'warning' | 'info') => void;
@@ -92,6 +95,7 @@ export const CleanerModule: React.FC<CleanerModuleProps> = ({
   onClear,
   onSendToHumanizer,
   onSendToGrammar,
+  onSendToPromptLint,
   onSwitchLanguage,
   onOpenSettings,
   onNotify,
@@ -99,6 +103,7 @@ export const CleanerModule: React.FC<CleanerModuleProps> = ({
   const { lang, t } = useLanguage();
   const [viewMode, setViewMode] = useState<'edit' | 'highlight'>('edit');
   const [tab, setTab] = useState<TabId>('article');
+  const [markupView, setMarkupView] = useState<'redpen' | 'diff'>('redpen');
   const [menuOpen, setMenuOpen] = useState(false);
   const [disabledCats, setDisabledCats] = useState<Set<SlopCategory>>(new Set());
   const [activeRange, setActiveRange] = useState<{ start: number; end: number } | null>(null);
@@ -118,6 +123,16 @@ export const CleanerModule: React.FC<CleanerModuleProps> = ({
   const effectiveOut = editedOutput || result?.cleaned_text || '';
   const compression = result ? computeCompressionPct(text, effectiveOut) : 0;
   const showMismatch = text.trim().length >= 24 && live.detected !== null && live.detected !== lang;
+  const crossIntent = useMemo(() => detectCrossIntent(text, 'cleaner'), [text]);
+  const liveFacts = useMemo(() => extractProtectedFacts(text, null, lang), [text, lang]);
+  const resultFacts = useMemo(
+    () => (result ? extractProtectedFacts(text, effectiveOut, lang) : []),
+    [result, text, effectiveOut, lang]
+  );
+  const missingFacts = useMemo(
+    () => resultFacts.filter((f) => !f.preserved),
+    [resultFacts]
+  );
 
   const handlePaste = async () => {
     try {
@@ -170,14 +185,19 @@ export const CleanerModule: React.FC<CleanerModuleProps> = ({
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-canvas">
+    <div data-tool="slopclean" className="flex h-full min-h-0 flex-col bg-canvas">
       {/* Module Header */}
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-line bg-surface px-6 py-3.5">
         <div className="min-w-0">
-          <h1 className="font-serif text-[20px] font-semibold leading-tight tracking-tight text-ink">
-            {t.cleaner.title}
-          </h1>
-          <p className="mt-0.5 truncate text-[12px] text-ink-muted">{t.cleaner.subtitle}</p>
+          <div className="flex flex-wrap items-baseline gap-2.5">
+            <h1 className="font-serif text-[20px] font-semibold leading-tight tracking-tight text-ink">
+              {t.cleaner.title}
+            </h1>
+            <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[10.5px] font-medium text-accent">
+              {t.sidebar.groupHuman}
+            </span>
+          </div>
+          <p className="mt-0.5 truncate text-[12px] text-ink-muted">{t.cleaner.boundaryHint}</p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -375,6 +395,19 @@ export const CleanerModule: React.FC<CleanerModuleProps> = ({
             )}
           </div>
 
+          {crossIntent && (
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#2D5D8F]/20 bg-[#2D5D8F]/[0.06] px-6 py-2 text-[11.5px] text-[#234A74] dark:border-[#6CA6DF]/25 dark:bg-[#6CA6DF]/10 dark:text-[#9AC6F2]">
+              <span>{t.cleaner.looksLikePrompt}</span>
+              <button
+                type="button"
+                onClick={() => onSendToPromptLint(text)}
+                className="shrink-0 rounded-md border border-[#2D5D8F]/30 bg-surface px-2.5 py-0.5 font-medium transition hover:bg-[#2D5D8F] hover:text-white dark:border-[#6CA6DF]/40 dark:hover:bg-[#6CA6DF] dark:hover:text-[#0e1722]"
+              >
+                {t.cleaner.switchToPromptLint}
+              </button>
+            </div>
+          )}
+
           {/* Left Action Footer */}
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line bg-elevated/40 px-6 py-3">
             <div className="flex items-center gap-1 text-[12px]">
@@ -398,6 +431,7 @@ export const CleanerModule: React.FC<CleanerModuleProps> = ({
             <div className="flex items-center gap-3">
               <span className="hidden font-mono text-[11px] tabular-nums text-ink-muted sm:inline">
                 {text.length} {t.common.chars}
+                {liveFacts.length > 0 && ` · ${liveFacts.length} ${t.cleaner.protectedFactsCount}`}
               </span>
               <button
                 type="button"
@@ -486,15 +520,52 @@ export const CleanerModule: React.FC<CleanerModuleProps> = ({
                 </span>
               </div>
 
+              {/* Fact Guard Bar (zero accidental deletion guarantee) */}
+              {resultFacts.length > 0 && (
+                <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-line bg-elevated/35 px-6 py-2 text-[11px]">
+                  <span
+                    className={`mr-1 font-medium ${
+                      missingFacts.length === 0
+                        ? 'text-sage'
+                        : 'text-amber-700 dark:text-amber-300'
+                    }`}
+                  >
+                    {t.cleaner.factGuardTitle} ·{' '}
+                    {missingFacts.length === 0
+                      ? `✓ ${t.cleaner.factGuardAllSafe}`
+                      : `⚠ ${missingFacts.length} ${t.cleaner.factGuardMissing}`}
+                  </span>
+                  {resultFacts.slice(0, 8).map((fact, idx) => (
+                    <code
+                      key={`${fact.kind}-${idx}`}
+                      title={fact.value}
+                      className={`max-w-[140px] truncate rounded-full border px-2 py-0.5 font-mono text-[10px] ${
+                        fact.preserved
+                          ? 'border-sage/30 bg-sage-soft text-sage'
+                          : 'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-200'
+                      }`}
+                    >
+                      {fact.preserved ? '✓ ' : '! '}
+                      {fact.value}
+                    </code>
+                  ))}
+                  {resultFacts.length > 8 && (
+                    <span className="font-mono text-[10px] text-ink-muted">
+                      +{resultFacts.length - 8}
+                    </span>
+                  )}
+                </div>
+              )}
+
               {/* Clean underline tabs */}
               <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line px-6">
                 <div className="flex gap-5 overflow-x-auto text-[12px]">
                   {(
                     [
                       ['article', t.cleaner.tabs.article],
-                      ['skeleton', t.cleaner.tabs.skeleton],
+                      ['redpen', t.cleaner.tabs.redpen],
                       ['issues', `${t.cleaner.tabs.issues} (${result.issues.length})`],
-                      ['diff', t.cleaner.tabs.diff],
+                      ['skeleton', t.cleaner.tabs.skeleton],
                     ] as Array<[TabId, string]>
                   ).map(([id, label]) => (
                     <button
@@ -660,8 +731,51 @@ export const CleanerModule: React.FC<CleanerModuleProps> = ({
                   </div>
                 )}
 
-                {tab === 'diff' && (
-                  <DiffViewer original={text} revised={effectiveOut} lang={result.language ?? lang} />
+                {tab === 'redpen' && (
+                  <div className="flex h-full flex-col gap-3">
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setMarkupView('redpen')}
+                        className={`rounded-full px-3 py-1 text-[11px] font-medium transition ${
+                          markupView === 'redpen'
+                            ? 'bg-accent text-white'
+                            : 'bg-surface text-ink-secondary hover:bg-elevated'
+                        }`}
+                      >
+                        {t.cleaner.redpenToggle}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMarkupView('diff')}
+                        className={`rounded-full px-3 py-1 text-[11px] font-medium transition ${
+                          markupView === 'diff'
+                            ? 'bg-ink text-canvas'
+                            : 'bg-surface text-ink-secondary hover:bg-elevated'
+                        }`}
+                      >
+                        {t.cleaner.diffToggle}
+                      </button>
+                    </div>
+                    <div className="min-h-0 flex-1">
+                      {markupView === 'redpen' ? (
+                        <RedPenMarkup
+                          original={text}
+                          revised={effectiveOut}
+                          issues={result.issues}
+                          lang={result.language ?? lang}
+                        />
+                      ) : (
+                        <div className="h-full overflow-auto rounded-xl border border-line bg-surface p-5">
+                          <DiffViewer
+                            original={text}
+                            revised={effectiveOut}
+                            lang={result.language ?? lang}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 )}
               </div>
 

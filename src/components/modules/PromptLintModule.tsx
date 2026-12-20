@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  CheckCircle2,
   ChevronDown,
   ClipboardPaste,
   Copy,
@@ -12,9 +13,18 @@ import {
   TriangleAlert,
   Upload,
   Wand2,
+  XCircle,
+  Zap,
 } from 'lucide-react';
 import { computeCompressionPct } from '../../core/diff';
 import { downloadTextFile, generatePromptLintMarkdown } from '../../core/export';
+import { detectCrossIntent } from '../../core/intentDetector';
+import {
+  buildExecutabilityChecklist,
+  countConflictHints,
+  countSyntaxWarnings,
+  extractConflictPairs,
+} from '../../core/promptlint/diagnostics';
 import {
   CONSTRAINT_CHIPS,
   applyHintFix,
@@ -27,7 +37,7 @@ import {
 } from '../../core/promptlint/fixer';
 import { ISSUE_LABELS, SCENARIO_LABELS, detectPromptLocale } from '../../core/promptlint/i18n';
 import { runLocalDiagnosis } from '../../core/promptlint/localAnalyzer';
-import { computeLocalScore, runLocalLint } from '../../core/promptlint/rules';
+import { runLocalLint } from '../../core/promptlint/rules';
 import { estimateTokens, extractPlaceholders } from '../../core/promptlint/tokens';
 import type {
   DiagnosisResult,
@@ -91,6 +101,7 @@ interface PromptLintModuleProps {
   onSelectExample: (ex: ExamplePrompt) => void;
   onRun: () => void;
   onClear: () => void;
+  onSendToCleaner: (text: string) => void;
   onSwitchLanguage: (lang: Language) => void;
   onNotify: (msg: string, tone?: 'success' | 'warning' | 'info') => void;
 }
@@ -113,6 +124,7 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
   onSelectExample,
   onRun,
   onClear,
+  onSendToCleaner,
   onSwitchLanguage,
   onNotify,
 }) => {
@@ -130,13 +142,23 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
     () => runLocalLint(text, scenario, lang),
     [text, scenario, lang]
   );
-  const liveScore = useMemo(() => computeLocalScore(text, liveHints), [text, liveHints]);
   const liveTokens = useMemo(() => estimateTokens(text), [text]);
   const detectedLang = useMemo(
     () => (text.trim().length >= 16 ? detectPromptLocale(text, lang) : null),
     [text, lang]
   );
   const showMismatch = text.trim().length >= 24 && detectedLang !== null && detectedLang !== lang;
+  const crossIntent = useMemo(() => detectCrossIntent(text, 'promptlint'), [text]);
+  const conflictCount = useMemo(() => countConflictHints(liveHints), [liveHints]);
+  const syntaxWarnCount = useMemo(() => countSyntaxWarnings(text), [text]);
+  const checklist = useMemo(
+    () => (result ? buildExecutabilityChecklist(analyzedInput, result.issues, lang) : []),
+    [result, analyzedInput, lang]
+  );
+  const conflictPairs = useMemo(
+    () => (result ? extractConflictPairs(result.issues) : []),
+    [result]
+  );
 
   const fixableHintsCount = useMemo(
     () => liveHints.filter((h) => Boolean(getFixLabel(h.ruleId, h.type, lang))).length,
@@ -275,14 +297,19 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-canvas">
+    <div data-tool="promptlint" className="flex h-full min-h-0 flex-col bg-canvas">
       {/* Header */}
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-line bg-surface px-6 py-3.5">
         <div className="min-w-0">
-          <h1 className="font-serif text-[20px] font-semibold leading-tight tracking-tight text-ink">
-            {t.promptlint.title}
-          </h1>
-          <p className="mt-0.5 truncate text-[12px] text-ink-muted">{t.promptlint.subtitle}</p>
+          <div className="flex flex-wrap items-baseline gap-2.5">
+            <h1 className="font-mono text-[18px] font-semibold leading-tight tracking-tight text-ink">
+              {t.promptlint.title}
+            </h1>
+            <span className="rounded border pl-accent-border pl-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-medium pl-accent-text">
+              {t.sidebar.groupModel}
+            </span>
+          </div>
+          <p className="mt-0.5 truncate text-[12px] text-ink-muted">{t.promptlint.boundaryHint}</p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -375,9 +402,9 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
                     type="button"
                     title={SCENARIO_LABELS[lang][sc].description}
                     onClick={() => onChangeScenario(sc)}
-                    className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
+                    className={`rounded px-2 py-1 text-[11px] font-mono font-medium transition ${
                       active
-                        ? 'bg-accent-soft text-accent'
+                        ? 'pl-accent-soft pl-accent-text ring-1 ring-inset ring-[#2D5D8F]/25 dark:ring-[#6CA6DF]/30'
                         : 'text-ink-muted hover:bg-elevated hover:text-ink'
                     }`}
                   >
@@ -436,6 +463,19 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
                 className="font-medium text-accent hover:underline"
               >
                 {t.common.switchLang}
+              </button>
+            </div>
+          )}
+
+          {crossIntent && (
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-accent/20 bg-accent-soft px-6 py-2 text-[11.5px] text-accent">
+              <span>{t.promptlint.looksLikeProse}</span>
+              <button
+                type="button"
+                onClick={() => onSendToCleaner(text)}
+                className="shrink-0 rounded-md border border-accent/35 bg-surface px-2.5 py-0.5 font-medium transition hover:bg-accent hover:text-white"
+              >
+                {t.promptlint.switchToCleaner}
               </button>
             </div>
           )}
@@ -523,16 +563,21 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
 
           {/* Left footer actions */}
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line bg-surface px-6 py-3">
-            <div className="flex items-center gap-3 font-mono text-[11px] tabular-nums text-ink-muted">
+            <div className="flex flex-wrap items-center gap-2.5 font-mono text-[11px] tabular-nums text-ink-muted">
               <span>
                 {text.length} {t.common.chars}
               </span>
               <span>
                 ~{liveTokens} {t.promptlint.tokens}
               </span>
-              {text.trim() && (
-                <span className={`font-medium ${getClarityTone(liveScore)}`}>
-                  {t.promptlint.clarityScore} {liveScore}
+              {conflictCount > 0 && (
+                <span className="font-medium text-rose-700 dark:text-rose-300">
+                  ⚡ {conflictCount} {t.promptlint.conflictsCount}
+                </span>
+              )}
+              {syntaxWarnCount > 0 && (
+                <span className="font-medium text-amber-700 dark:text-amber-300">
+                  ⚠ {syntaxWarnCount} {t.promptlint.syntaxWarnCount}
                 </span>
               )}
             </div>
@@ -542,7 +587,7 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
                 type="button"
                 onClick={() => void handleCopyWebAi()}
                 disabled={!text.trim()}
-                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-canvas px-3 text-[12px] font-medium text-ink-secondary transition hover:border-line-strong hover:text-ink disabled:opacity-40"
+                className="inline-flex h-8 items-center gap-1.5 rounded border border-line bg-canvas px-3 text-[12px] font-medium text-ink-secondary transition hover:border-line-strong hover:text-ink disabled:opacity-40"
               >
                 <Send className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">{t.promptlint.copyWebAi}</span>
@@ -551,7 +596,7 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
                 type="button"
                 onClick={onRun}
                 disabled={isRunning}
-                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-accent px-4 text-[12px] font-medium text-white transition hover:bg-accent-hover disabled:opacity-60"
+                className="tool-btn-primary inline-flex h-8 items-center gap-1.5 rounded px-4 text-[12px] font-medium transition disabled:opacity-60"
               >
                 {isRunning && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 <span>{isRunning ? t.common.running : t.promptlint.run}</span>
@@ -560,8 +605,8 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
           </div>
         </section>
 
-        {/* RIGHT: Diagnostic report & output */}
-        <section className="flex min-h-0 flex-col bg-canvas">
+        {/* RIGHT: Diagnostic report & output (blueprint compiler pane) */}
+        <section className="pl-blueprint-bg flex min-h-0 flex-col bg-canvas">
           {fallbackError && (
             <div className="flex shrink-0 items-center gap-2 border-b border-line bg-amber-500/10 px-6 py-2 text-[11px] text-amber-800 dark:text-amber-200">
               <AlertCircle className="h-3.5 w-3.5 shrink-0" />
@@ -596,20 +641,20 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
             </div>
           ) : (
             <div className="flex min-h-0 flex-1 flex-col">
-              {/* Metrics strip */}
+              {/* Metrics strip: Executability Score + 4-item Micro Checklist */}
               <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-6 py-3">
                 <div className="flex min-w-0 flex-1 items-center gap-3">
                   <div className="flex shrink-0 items-baseline gap-1.5 whitespace-nowrap">
-                    <span className={`font-serif text-[26px] font-semibold leading-none tabular-nums ${getClarityTone(result.score)}`}>
+                    <span className={`font-mono text-[24px] font-semibold leading-none tabular-nums ${getClarityTone(result.score)}`}>
                       {result.score}
                     </span>
-                    <span className="text-[11px] text-ink-muted whitespace-nowrap">
-                      /100 {t.promptlint.clarityScore}
+                    <span className="font-mono text-[10.5px] text-ink-muted whitespace-nowrap">
+                      /100 {t.promptlint.executability}
                     </span>
                   </div>
                   <div className="hidden h-6 w-px shrink-0 bg-line sm:block" />
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
                       {engineLabel && (
                         <span className="shrink-0 rounded bg-elevated px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary">
                           {t.common.engineBadge[engineLabel]}
@@ -633,12 +678,33 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
                   <button
                     type="button"
                     onClick={handleFixAll}
-                    className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-accent/35 bg-accent-soft px-2.5 text-[11px] font-medium text-accent transition hover:opacity-85"
+                    className="pl-accent-border pl-accent-soft pl-accent-text inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded border px-2.5 text-[11px] font-medium transition hover:opacity-85"
                   >
                     <Wand2 className="h-3 w-3" />
                     {t.promptlint.fixAll} ({fixableIssuesCount})
                   </button>
                 )}
+              </div>
+
+              {/* 4-item Executability Checklist */}
+              <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-elevated/45 px-6 py-2">
+                {checklist.map((item) => (
+                  <span
+                    key={item.id}
+                    className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[10.5px] font-medium ${
+                      item.passed
+                        ? 'border-sage/30 bg-sage-soft text-sage'
+                        : 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                    }`}
+                  >
+                    {item.passed ? (
+                      <CheckCircle2 className="h-3 w-3 shrink-0" />
+                    ) : (
+                      <XCircle className="h-3 w-3 shrink-0" />
+                    )}
+                    {item.label}
+                  </span>
+                ))}
               </div>
 
               {/* Tabs */}
@@ -664,7 +730,7 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
                       >
                         {item.label}
                         {active && (
-                          <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-accent" />
+                          <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#2D5D8F] dark:bg-[#6CA6DF]" />
                         )}
                       </button>
                     );
@@ -728,6 +794,36 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
 
                 {tab === 'issues' && (
                   <div className="space-y-3">
+                    {/* Visual Conflict Pair Cards (signature PromptLint diagnostic) */}
+                    {conflictPairs.length > 0 && (
+                      <div className="space-y-2 pb-1">
+                        <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-rose-700 dark:text-rose-300">
+                          {t.promptlint.conflictCardTitle} ({conflictPairs.length})
+                        </div>
+                        {conflictPairs.map((pair) => (
+                          <div
+                            key={pair.id}
+                            className="rounded-md border border-rose-500/30 bg-rose-500/[0.06] p-3"
+                          >
+                            <div className="flex flex-wrap items-center gap-2 font-mono text-[11.5px]">
+                              <span className="rounded border border-rose-500/30 bg-surface px-2 py-0.5 font-medium text-rose-800 dark:text-rose-200">
+                                {pair.left}
+                              </span>
+                              <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-rose-700 dark:text-rose-300">
+                                <Zap className="h-3 w-3" />
+                                {t.promptlint.conflictLabel}
+                              </span>
+                              <span className="rounded border border-rose-500/30 bg-surface px-2 py-0.5 font-medium text-rose-800 dark:text-rose-200">
+                                {pair.right}
+                              </span>
+                            </div>
+                            <p className="mt-2 text-[12px] font-medium text-ink">{pair.reason}</p>
+                            <p className="mt-0.5 text-[11.5px] text-ink-muted">{pair.suggestion}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
                     {result.issues.length > 0 && (
                       <div className="flex flex-wrap gap-1.5 pb-1">
                         <button

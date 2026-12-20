@@ -111,3 +111,86 @@
   line-height: 1.88;
   letter-spacing: 0.005em;
 }
+
+/* ---------- Scoped Dual-Workbench Themes ---------- */
+/* SlopClean: Warm Editorial Red-Pen Desk (for human readers) */
+[data-tool='slopclean'] {
+  --tool-accent: 180 76 52;          /* #B44C34 burnished terracotta / red pen */
+  --tool-accent-hover: 155 62 40;
+  --tool-accent-soft: rgba(180, 76, 52, 0.11);
+}
+.dark [data-tool='slopclean'] {
+  --tool-accent: 220 120 91;
+  --tool-accent-hover: 232 138 110;
+  --tool-accent-soft: rgba(220, 120, 91, 0.15);
+}
+
+/* PromptLint: Cool Blueprint / Compiler Desk (for AI models) */
+[data-tool='promptlint'] {
+  --tool-accent: 45 93 143;          /* #2D5D8F restrained blueprint indigo-cyan */
+  --tool-accent-hover: 34 74 116;
+  --tool-accent-soft: rgba(45, 93, 143, 0.10);
+  --pl-rail-tint: rgba(45, 93, 143, 0.04);
+}
+.dark [data-tool='promptlint'] {
+  --tool-accent: 108 166 223;        /* #6CA6DF crisp IDE blueprint blue */
+  --tool-accent-hover: 132 184 235;
+  --tool-accent-soft: rgba(108, 166, 223, 0.14);
+  --pl-rail-tint: rgba(108, 166, 223, 0.05);
+}
+
+/* Editorial Red-Pen Markup tokens */
+.redpen-cut {
+  border-radius: 2px;
+  background-color: rgba(190, 52, 60, 0.09);
+  color: #a1232b;
+  text-decoration: line-through;
+  text-decoration-color: rgba(190, 52, 60, 0.78);
+  text-decoration-thickness: 1.5px;
+  padding: 0 1px;
+  cursor: help;
+}
+.dark .redpen-cut {
+  background-color: rgba(235, 98, 108, 0.16);
+  color: #f6a1a7;
+  text-decoration-color: rgba(242, 124, 134, 0.85);
+}
+
+.redpen-flag {
+  border-radius: 2px;
+  background-color: rgba(196, 130, 18, 0.08);
+  text-decoration: underline wavy;
+  text-decoration-color: rgba(196, 130, 18, 0.82);
+  text-decoration-thickness: 1.25px;
+  text-underline-offset: 3px;
+  cursor: help;
+}
+.dark .redpen-flag {
+  background-color: rgba(232, 178, 70, 0.13);
+  text-decoration-color: rgba(238, 191, 92, 0.85);
+}
+
+.tool-btn-primary {
+  background-color: rgb(var(--tool-accent));
+  color: #fff;
+}
+.tool-btn-primary:hover {
+  background-color: rgb(var(--tool-accent-hover));
+}
+.dark [data-tool='promptlint'] .tool-btn-primary {
+  color: #0e1722;
+}
+
+.pl-accent-text {
+  color: rgb(var(--tool-accent));
+}
+.pl-accent-soft {
+  background-color: var(--tool-accent-soft);
+}
+.pl-accent-border {
+  border-color: rgb(var(--tool-accent) / 0.35);
+}
+.pl-blueprint-bg {
+  background-image: radial-gradient(rgb(var(--tool-accent) / 0.07) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
