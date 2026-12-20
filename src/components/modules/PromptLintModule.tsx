@@ -597,28 +597,35 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
           ) : (
             <div className="flex min-h-0 flex-1 flex-col">
               {/* Metrics strip */}
-              <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-line bg-surface px-6 py-3">
-                <div className="flex min-w-0 items-center gap-3">
-                  <div className="flex items-baseline gap-1.5">
+              <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-6 py-3">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <div className="flex shrink-0 items-baseline gap-1.5 whitespace-nowrap">
                     <span className={`font-serif text-[26px] font-semibold leading-none tabular-nums ${getClarityTone(result.score)}`}>
                       {result.score}
                     </span>
-                    <span className="text-[11px] text-ink-muted">/100 {t.promptlint.clarityScore}</span>
+                    <span className="text-[11px] text-ink-muted whitespace-nowrap">
+                      /100 {t.promptlint.clarityScore}
+                    </span>
                   </div>
-                  <div className="hidden h-5 w-px bg-line sm:block" />
-                  <div className="min-w-0">
+                  <div className="hidden h-6 w-px shrink-0 bg-line sm:block" />
+                  <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
                       {engineLabel && (
-                        <span className="rounded bg-elevated px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary">
+                        <span className="shrink-0 rounded bg-elevated px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary">
                           {t.common.engineBadge[engineLabel]}
                           {engineLabel === 'llm' && modelName ? ` · ${modelName}` : ''}
                         </span>
                       )}
-                      <span className="font-mono text-[11px] tabular-nums text-ink-muted">
+                      <span className="shrink-0 font-mono text-[11px] tabular-nums text-ink-muted">
                         {analyzedInput.trim().length} → {result.optimized_concise.trim().length} (−{conciseCut}%)
                       </span>
                     </div>
-                    <p className="mt-0.5 truncate text-[12px] text-ink-secondary">{result.summary}</p>
+                    <p
+                      title={result.summary}
+                      className="mt-0.5 truncate text-[12px] text-ink-secondary"
+                    >
+                      {result.summary}
+                    </p>
                   </div>
                 </div>
 
@@ -626,7 +633,7 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
                   <button
                     type="button"
                     onClick={handleFixAll}
-                    className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-accent/35 bg-accent-soft px-2.5 text-[11px] font-medium text-accent transition hover:opacity-85"
+                    className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-accent/35 bg-accent-soft px-2.5 text-[11px] font-medium text-accent transition hover:opacity-85"
                   >
                     <Wand2 className="h-3 w-3" />
                     {t.promptlint.fixAll} ({fixableIssuesCount})
