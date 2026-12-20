@@ -1,5 +1,7 @@
 import { CleanerResult, GrammarResult, Language, RewriteResult } from './types';
 import { computeCompressionPct } from './diff';
+import { ISSUE_LABELS, SCENARIO_LABELS } from './promptlint/i18n';
+import type { DiagnosisResult as PromptDiagnosisResult, Scenario as PromptScenario } from './promptlint/types';
 
 export function downloadTextFile(
   filename: string,
@@ -56,4 +58,26 @@ export function generateGrammarMarkdown(result: GrammarResult, lang: Language): 
   return lang === 'zh'
     ? `# AntiSlop Studio · 语法校对报告\n\n- 正确度评分：**${result.score}/100**\n- 总评：${result.summary}\n\n## 修正后全文\n\n${result.corrected_text}\n\n## 问题清单（${result.issues.length}）\n\n${list}\n`
     : `# AntiSlop Studio · Grammar Check Report\n\n- Correctness Score: **${result.score}/100**\n- Summary: ${result.summary}\n\n## Corrected Text\n\n${result.corrected_text}\n\n## Issues (${result.issues.length})\n\n${list}\n`;
+}
+
+export function generatePromptLintMarkdown(
+  original: string,
+  scenario: PromptScenario,
+  result: PromptDiagnosisResult,
+  lang: Language
+): string {
+  const cut = computeCompressionPct(original, result.optimized_concise);
+  const issuesMd = result.issues.length
+    ? result.issues
+        .map(
+          (i, idx) =>
+            `${idx + 1}. **[${ISSUE_LABELS[lang][i.type].label}]** ${i.quote ? `\`${i.quote}\`` : lang === 'zh' ? '_(全局)_' : '_(global)_'} — ${i.reason}（${i.suggestion}）`
+        )
+        .join('\n')
+    : lang === 'zh'
+      ? '无明显缺陷。'
+      : 'No obvious issues found.';
+  return lang === 'zh'
+    ? `# AntiSlop Studio · 提示词优化报告\n\n- 场景：**${SCENARIO_LABELS.zh[scenario].label}**\n- 清晰度评分：**${result.score}/100**\n- 总评：${result.summary}\n- 字数变化：${original.trim().length} → ${result.optimized_concise.trim().length}（−${cut}%）\n\n## 去噪版\n\n${result.optimized_concise}\n\n## 轻边界版\n\n${result.optimized_strict}\n\n## 诊断问题（${result.issues.length}）\n\n${issuesMd}\n`
+    : `# AntiSlop Studio · Prompt Lint Report\n\n- Scenario: **${SCENARIO_LABELS.en[scenario].label}**\n- Clarity Score: **${result.score}/100**\n- Summary: ${result.summary}\n- Length: ${original.trim().length} → ${result.optimized_concise.trim().length} chars (−${cut}%)\n\n## De-noised\n\n${result.optimized_concise}\n\n## + Guardrails\n\n${result.optimized_strict}\n\n## Issues (${result.issues.length})\n\n${issuesMd}\n`;
 }

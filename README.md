@@ -4,11 +4,12 @@
 
 A calm, **local-first, bilingual (EN/ZH) desktop writing suite** built with **Tauri v2 + Vite + React + TypeScript + Tailwind CSS**.
 
-AntiSlop Studio unifies three complementary tools behind a single editorial sidebar and connected pipeline:
+AntiSlop Studio unifies four complementary tools behind a single editorial sidebar and connected workspace (now integrating **Prompt Lint** merged from `Eric-gui-1/promptlint`):
 
-1. **Slop Cleaner** — Strips pleasantries, buzzwords, repetition, and filler while **preserving natural prose paragraphs** by default (`Keep Article` / `Tight Essay` / `Skeleton`).
+1. **Slop Cleaner** — Strips pleasantries, buzzwords, repetition, and filler while **preserving natural prose paragraphs** by default (`Keep Article` / `Tight Essay` / `Skeleton`). Hardened with meta-quote protection and engineering/culinary polysemy guards.
 2. **Humanizer** — Pairs **local statistical diagnostics** (sentence-length burstiness σ & CV, connector density, lexical diversity, paragraph symmetry, flagged AI markers) with rhythm-aware rewriting (`Academic` / `Casual` / `Professional`).
 3. **Grammar Check** — Proofreads spelling/typos, CJK/English punctuation & spacing, agreement errors, collocations, and awkward/Chinglish phrasing (`Strict Fix` / `With Polish`) with individual `Apply / Ignore` cards.
+4. **Prompt Lint** — Dedicated compiler for **instructions sent to AI** (`General / Code / Agent / Analysis / Writing / Academic`): flags vague words, redundant personas, logic conflicts, and missing guardrails; preserves `{{placeholders}}` & code blocks; includes one-click fixes, guardrail chips, `De-noised / + Guards / Issues / Diff` tabs, and `Copy for Web AI`.
 
 > **Works 100% offline with zero API keys** via deterministic local engines for all three modules — or connect **local Ollama** / any OpenAI-compatible endpoint (LM Studio, DeepSeek, OpenAI, Gemini, OpenRouter, SiliconFlow) for semantic rewriting. Inside Tauri desktop builds, requests route through a native Rust HTTP proxy (`reqwest` + `rustls-tls`) to avoid WebView CORS errors.
 
@@ -35,7 +36,7 @@ AntiSlop Studio unifies three complementary tools behind a single editorial side
 ```bash
 npm install
 npm run dev          # http://localhost:1420
-npm test             # Vitest unit tests (30 tests across 7 files)
+npm test             # Vitest unit tests (62 tests across 11 files)
 npm run lint         # TypeScript check (tsc --noEmit)
 npm run build        # Production web bundle
 ```

@@ -25,12 +25,21 @@ import {
 import { runLocalCleaner } from './core/localCleaner';
 import { runLocalHumanizer } from './core/localHumanizer';
 import { runLocalGrammar } from './core/localGrammar';
+import { EXAMPLE_PROMPTS } from './core/promptlint/examples';
+import { detectPromptLocale } from './core/promptlint/i18n';
+import { runLocalDiagnosis } from './core/promptlint/localAnalyzer';
+import type {
+  DiagnosisResult as PromptDiagnosisResult,
+  ExamplePrompt,
+  Scenario as PromptScenario,
+} from './core/promptlint/types';
 import { detectLanguage } from './core/slopRules';
 import {
   canUseLlmConfig,
   runCleanerLlm,
   runGrammarLlm,
   runHumanizerLlm,
+  runPromptLintLlm,
 } from './core/llm';
 import {
   loadHistory,
@@ -45,6 +54,7 @@ import { Sidebar } from './components/Sidebar';
 import { CleanerModule } from './components/modules/CleanerModule';
 import { HumanizerModule } from './components/modules/HumanizerModule';
 import { GrammarModule } from './components/modules/GrammarModule';
+import { PromptLintModule } from './components/modules/PromptLintModule';
 import { SettingsModal } from './components/SettingsModal';
 import { HistoryDrawer } from './components/HistoryDrawer';
 import { CommandPalette } from './components/CommandPalette';
@@ -84,6 +94,16 @@ export default function App() {
   const [grIgnored, setGrIgnored] = useState<Set<string>>(new Set());
   const [grRunning, setGrRunning] = useState(false);
   const [grFallback, setGrFallback] = useState<string | null>(null);
+
+  // Module 4: Prompt Lint state
+  const [plText, setPlText] = useState('');
+  const [plScenario, setPlScenario] = useState<PromptScenario>('general');
+  const [plResult, setPlResult] = useState<PromptDiagnosisResult | null>(null);
+  const [plAnalyzed, setPlAnalyzed] = useState('');
+  const [plEngine, setPlEngine] = useState<'local' | 'llm' | 'demo' | null>(null);
+  const [plModel, setPlModel] = useState<string | undefined>(undefined);
+  const [plRunning, setPlRunning] = useState(false);
+  const [plFallback, setPlFallback] = useState<string | null>(null);
 
   // Overlays
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -290,6 +310,64 @@ export default function App() {
     setGrRunning(false);
   }, [activeProfile.config, grMode, grText, lang, notify, pushHistory, shouldTryLlm, t.toast.llmFallback, t.toast.noText]);
 
+  // ---- Run Prompt Lint ----
+  const runPromptLint = useCallback(async () => {
+    if (!plText.trim()) {
+      notify(t.toast.noText, 'warning');
+      return;
+    }
+    setPlRunning(true);
+    setPlFallback(null);
+    const trimmed = plText.trim();
+    const effectiveLang = trimmed.length >= 16 ? detectPromptLocale(trimmed, lang) : lang;
+
+    if (shouldTryLlm) {
+      try {
+        const resp = await runPromptLintLlm(trimmed, effectiveLang, plScenario, activeProfile.config);
+        setPlResult(resp.result);
+        setPlAnalyzed(trimmed);
+        setPlEngine('llm');
+        setPlModel(resp.model);
+        pushHistory({
+          id: `h-${Date.now()}`,
+          module: 'promptlint',
+          timestamp: Date.now(),
+          title: trimmed.slice(0, 32).replace(/\s+/g, ' '),
+          language: effectiveLang,
+          engine: 'llm',
+          primaryMetric: resp.result.score,
+          inputText: trimmed,
+          promptResult: resp.result,
+          promptScenario: plScenario,
+        });
+        setPlRunning(false);
+        return;
+      } catch (err) {
+        setPlFallback(err instanceof Error ? err.message : String(err));
+        notify(t.toast.llmFallback, 'warning');
+      }
+    }
+
+    const localRes = runLocalDiagnosis(trimmed, plScenario, effectiveLang);
+    setPlResult(localRes);
+    setPlAnalyzed(trimmed);
+    setPlEngine('local');
+    setPlModel(undefined);
+    pushHistory({
+      id: `h-${Date.now()}`,
+      module: 'promptlint',
+      timestamp: Date.now(),
+      title: trimmed.slice(0, 32).replace(/\s+/g, ' '),
+      language: effectiveLang,
+      engine: 'local',
+      primaryMetric: localRes.score,
+      inputText: trimmed,
+      promptResult: localRes,
+      promptScenario: plScenario,
+    });
+    setPlRunning(false);
+  }, [activeProfile.config, lang, notify, plScenario, plText, pushHistory, shouldTryLlm, t.toast.llmFallback, t.toast.noText]);
+
   // Global keyboard shortcuts
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -301,7 +379,8 @@ export default function App() {
         e.preventDefault();
         if (activeModule === 'cleaner') void runCleaner();
         else if (activeModule === 'humanizer') void runHumanizer();
-        else void runGrammar();
+        else if (activeModule === 'grammar') void runGrammar();
+        else void runPromptLint();
       } else if (e.key === 'Escape') {
         setPaletteOpen(false);
         setSettingsOpen(false);
@@ -310,7 +389,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activeModule, paletteOpen, runCleaner, runGrammar, runHumanizer, settingsOpen]);
+  }, [activeModule, paletteOpen, runCleaner, runGrammar, runHumanizer, runPromptLint, settingsOpen]);
 
   // Cross-module pipeline handoffs
   const sendToCleaner = (value: string) => {
@@ -498,6 +577,51 @@ export default function App() {
             onNotify={notify}
           />
         )}
+
+        {activeModule === 'promptlint' && (
+          <PromptLintModule
+            text={plText}
+            scenario={plScenario}
+            engineMode={settings.engineMode}
+            result={plResult}
+            analyzedInput={plAnalyzed}
+            engineLabel={plEngine}
+            modelName={plModel}
+            isRunning={plRunning}
+            fallbackError={plFallback}
+            examples={EXAMPLE_PROMPTS}
+            onChangeText={setPlText}
+            onChangeScenario={setPlScenario}
+            onChangeEngine={handleEngineChange}
+            onApplyLocalUpdate={(nextText, nextResult, prevInput) => {
+              setPlText(nextText);
+              setPlAnalyzed(prevInput);
+              setPlResult(nextResult);
+              setPlEngine('local');
+              setPlModel(undefined);
+            }}
+            onSelectExample={(ex: ExamplePrompt) => {
+              setPlText(ex.input[lang]);
+              setPlAnalyzed(ex.input[lang]);
+              setPlScenario(ex.scenario);
+              setPlResult(ex.result[lang]);
+              setPlEngine('demo');
+              setPlModel(undefined);
+              setPlFallback(null);
+            }}
+            onRun={() => void runPromptLint()}
+            onClear={() => {
+              setPlText('');
+              setPlAnalyzed('');
+              setPlResult(null);
+              setPlEngine(null);
+              setPlModel(undefined);
+              setPlFallback(null);
+            }}
+            onSwitchLanguage={(next: Language) => setLang(next)}
+            onNotify={notify}
+          />
+        )}
       </main>
 
       <SettingsModal
@@ -529,6 +653,13 @@ export default function App() {
             setGrText(entry.inputText);
             setGrResult(entry.grammarResult);
             setGrEdited(entry.grammarResult.corrected_text);
+          } else if (entry.module === 'promptlint' && entry.promptResult) {
+            setPlText(entry.inputText);
+            setPlAnalyzed(entry.inputText);
+            setPlScenario(entry.promptScenario ?? 'general');
+            setPlResult(entry.promptResult);
+            setPlEngine(entry.engine);
+            setPlModel(undefined);
           }
         }}
         onTogglePin={(id) =>

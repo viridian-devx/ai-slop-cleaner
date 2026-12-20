@@ -126,6 +126,36 @@ export interface Messages {
     ignore: string;
     appliedNote: string;
   };
+  promptlint: {
+    title: string;
+    subtitle: string;
+    placeholder: string;
+    run: string;
+    emptyTitle: string;
+    emptyDesc: string;
+    tryDemo: string;
+    clarityScore: string;
+    tokens: string;
+    tabs: { concise: string; strict: string; issues: string; diff: string };
+    conciseNote: string;
+    strictNote: string;
+    guardrails: string;
+    fixAll: string;
+    fixOne: string;
+    copyWebAi: string;
+    applyBack: string;
+    noIssuesTitle: string;
+    noIssuesDesc: string;
+    placeholderWarn: string;
+    globalLabel: string;
+    diffConcise: string;
+    diffStrict: string;
+    allFixed: string;
+    noFixable: string;
+    webAiCopied: string;
+    appliedBack: string;
+    manualHint: string;
+  };
   settings: {
     title: string;
     tabProvider: string;
@@ -209,6 +239,7 @@ export const zh: Messages = {
     cleaner: { label: '去噪器', short: '去噪', desc: '保留文章感，剔除套话' },
     humanizer: { label: '降 AI 率', short: '自然化', desc: '打破均匀节奏与模板词' },
     grammar: { label: '语法校对', short: '校对', desc: '拼写、标点与语病检查' },
+    promptlint: { label: '提示词优化', short: '提示词', desc: '面向 AI：去模糊与补边界' },
   },
   sidebar: {
     workspace: '工具',
@@ -346,6 +377,36 @@ export const zh: Messages = {
     ignore: '忽略',
     appliedNote: '点击「忽略/采纳」可实时更新修正正文。',
   },
+  promptlint: {
+    title: '提示词优化器',
+    subtitle: '写给 AI 的指令编译器：剔除模糊与客套，按需补齐约束与占位符保护。',
+    placeholder: '粘贴待优化的 Prompt…\n\n自动保留 {{variable}}、[占位符] 与代码块；离线规则可原地去噪、补边界并对比 Diff。',
+    run: '诊断并优化',
+    emptyTitle: '像编译器一样收紧提示词',
+    emptyDesc: '与左侧三个「给人看的文稿」模块不同，这里专门面向 AI 指令：挑出模糊词、冗余人设、逻辑冲突与缺失边界。',
+    tryDemo: '载入提示词样例',
+    clarityScore: '清晰度',
+    tokens: 'tok',
+    tabs: { concise: '去噪版', strict: '轻边界', issues: '问题清单', diff: '改动对比' },
+    conciseNote: '仅删去废话、寒暄、口语垫词与无效修饰，绝不扩写模板。',
+    strictNote: '在去噪版基础上补齐最短缺口与关键约束，保持紧凑可执行。',
+    guardrails: '约束积木',
+    fixAll: '全部修复',
+    fixOne: '修复',
+    copyWebAi: '打包给网页 AI',
+    applyBack: '回填编辑',
+    noIssuesTitle: '指令清晰紧凑',
+    noIssuesDesc: '未发现明显模糊词、冗余人设、逻辑冲突或关键约束缺口。',
+    placeholderWarn: '以下变量占位符未在新版本中保留，请核对：',
+    globalLabel: '全局缺失',
+    diffConcise: '对比去噪版',
+    diffStrict: '对比轻边界',
+    allFixed: '已原地修复问题并更新对比',
+    noFixable: '当前没有可自动修复的本地项',
+    webAiCopied: '已复制诊改指令与原文，可直接粘贴给网页版 AI',
+    appliedBack: '已回填到左侧编辑器，可继续微调复测',
+    manualHint: '该项需结合语义手动调整，或切换 LLM 深度处理',
+  },
   settings: {
     title: '工作台设置',
     tabProvider: '模型与端点',
@@ -387,8 +448,8 @@ export const zh: Messages = {
     whitelistDesc: '白名单内的词不会被去噪器标红（例如生物学语境的“生态”）。',
     whitelistPh: '输入保护词…',
     add: '添加',
-    aboutTitle: 'AntiSlop Studio v1.0',
-    aboutBody: '本地优先、中英文双语的桌面写作净化工作台，将「文章去噪」「降 AI 率重构」与「语法校对」串成一条简洁的编辑流水线。',
+    aboutTitle: 'AntiSlop Studio v1.1',
+    aboutBody: '本地优先、中英文双语的桌面写作与提示词工作台：前三项（去噪器 / 降 AI 率 / 语法校对）面向人类读者正文，第四项（提示词优化）专门面向 AI 指令编译，统一复用配置与历史记录。',
     disclaimerTitle: '关于统计指标的坦诚说明',
     disclaimerBody: '本软件的「含水量」与「节奏风险估算分」基于句长标准差、连接词密度、词表命中率等纯本地统计特征计算，用于辅助改善文章流畅度与信息密度，不代表任何商业 AI 检测器的官方评分。',
     shortcuts: '快捷键',

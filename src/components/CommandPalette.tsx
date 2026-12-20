@@ -8,6 +8,7 @@ import {
   Search,
   Settings,
   Sun,
+  TerminalSquare,
   Waves,
 } from 'lucide-react';
 import { ActiveModule, Theme } from '../core/types';
@@ -50,6 +51,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       { id: 'm-clean', group: t.palette.modules, label: t.nav.cleaner.label, desc: t.nav.cleaner.desc, icon: Scissors, run: () => onSelectModule('cleaner') },
       { id: 'm-human', group: t.palette.modules, label: t.nav.humanizer.label, desc: t.nav.humanizer.desc, icon: Waves, run: () => onSelectModule('humanizer') },
       { id: 'm-gram', group: t.palette.modules, label: t.nav.grammar.label, desc: t.nav.grammar.desc, icon: CheckCheck, run: () => onSelectModule('grammar') },
+      { id: 'm-prompt', group: t.palette.modules, label: t.nav.promptlint.label, desc: t.nav.promptlint.desc, icon: TerminalSquare, run: () => onSelectModule('promptlint') },
       { id: 'a-hist', group: t.palette.actions, label: t.sidebar.history, desc: '', icon: History, run: onOpenHistory },
       { id: 'a-set', group: t.palette.actions, label: t.sidebar.settings, desc: '', icon: Settings, run: onOpenSettings },
       { id: 'a-lang', group: t.palette.actions, label: '中 / EN', desc: '', icon: Globe, run: onToggleLang },

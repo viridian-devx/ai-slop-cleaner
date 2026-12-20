@@ -101,8 +101,8 @@ export const ZH_RULES: SlopRule[] = [
 
   // Empty claims / buzzwords
   zh('ec-1', 'empty_claim', 3, '赋能', '典型空洞大词：应说明具体提供了什么工具、数据或能力', { stripMode: 'keep_flag' }),
-  zh('ec-2', 'empty_claim', 3, '抓手', '职场黑话：请改为具体行动或指标', { stripMode: 'keep_flag' }),
-  zh('ec-3', 'empty_claim', 3, '闭环', '高频黑话：未说明起止步骤和验收标准', { stripMode: 'keep_flag' }),
+  zh('ec-2', 'empty_claim', 3, '抓手(?!卡扣|结构|夹具|机构|开关|把手|配件|螺母|螺丝|孔|槽|机械)', '职场黑话：请改为具体行动或指标', { stripMode: 'keep_flag' }),
+  zh('ec-3', 'empty_claim', 3, '闭环(?!温控|控制|反馈|系统|电路|回路|电机|伺服|制冷|空调|管路)', '高频黑话：未说明起止步骤和验收标准', { stripMode: 'keep_flag' }),
   zh('ec-4', 'empty_claim', 2, '底层逻辑', '滥用概念词：建议直接说明因果机制', { stripMode: 'keep_flag' }),
   zh('ec-5', 'empty_claim', 2, '显著提升', '无量化指标的断言：提升了多少？对比基线是什么？', { stripMode: 'keep_flag' }),
   zh('ec-6', 'empty_claim', 2, '大幅(?:度)?(?:提升|提高|优化|降低|改善|增长)', '缺少具体百分比或前后数值', { stripMode: 'keep_flag' }),
@@ -111,7 +111,7 @@ export const ZH_RULES: SlopRule[] = [
   zh('ec-9', 'empty_claim', 3, '颠覆性(?:的)?', '过度夸大形容词，缺少行业对比证据', { stripMode: 'keep_flag' }),
   zh('ec-10', 'empty_claim', 2, '生态(?:体系|系统|建设)?', '易泛滥的宏大词（如非生物学语境请具体说明参与方）', { stripMode: 'keep_flag' }),
   zh('ec-11', 'empty_claim', 3, '颗粒度', '互联网黑话：建议改为“细节程度”', { stripAt: 'balanced', replacement: '细节' }),
-  zh('ec-12', 'empty_claim', 3, '对齐', '常见黑话：建议改为“确认一致”', { stripAt: 'balanced', replacement: '确认一致' }),
+  zh('ec-12', 'empty_claim', 3, '对齐(?!表格|文档|文字|排版|页面|图片|按钮|坐标|像素|边框|列|行|数据|格式)', '常见黑话：建议改为“确认一致”', { stripAt: 'balanced', replacement: '确认一致' }),
   zh('ec-13', 'empty_claim', 3, '拉通', '黑话：建议改为“跨团队协同”或具体负责人', { stripMode: 'keep_flag' }),
   zh('ec-14', 'empty_claim', 3, '打通', '黑话：请说明具体对接了哪些接口或流程', { stripMode: 'keep_flag' }),
   zh('ec-15', 'empty_claim', 2, '沉淀', '模糊动词：改为“整理为文档/模板/数据”更清楚', { stripMode: 'keep_flag' }),
@@ -221,7 +221,7 @@ export const EN_RULES: SlopRule[] = [
   en('ec-9', 'empty_claim', 2, '\\bleverag(?:e|es|ed|ing)\\b', 'Corporate filler for "use"', { stripAt: 'balanced', replacement: 'use' }),
   en('ec-10', 'empty_claim', 3, '\\bunlock(?:s|ed|ing)? (?:the )?(?:full )?potential\\b', 'Marketing cliché lacking specific outcome', { stripMode: 'keep_flag' }),
   en('ec-11', 'empty_claim', 3, '\\bseamless(?:ly)?\\b', 'Unverified smoothness claim', { stripAt: 'balanced', replacement: '' }),
-  en('ec-12', 'empty_claim', 2, '\\brobust\\b', 'Vague engineering praise; specify limits/tests/SLAs', { stripMode: 'keep_flag' }),
+  en('ec-12', 'empty_claim', 2, '\\brobust(?!\\s+(?:coffee|tea|wine|beer|espresso|roast|flavor|aroma|broth|cheese|taste|brew))\\b', 'Vague engineering praise; specify limits/tests/SLAs', { stripMode: 'keep_flag' }),
   en('ec-13', 'empty_claim', 3, '\\bcutting[- ]edge\\b', 'Hype adjective lacking benchmark comparisons', { stripMode: 'keep_flag' }),
   en('ec-14', 'empty_claim', 2, '\\bgroundbreaking\\b', 'Exaggerated claim without citation', { stripMode: 'keep_flag' }),
   en('ec-15', 'empty_claim', 3, '\\btransformative\\b', 'Inflated impact adjective', { stripMode: 'keep_flag' }),

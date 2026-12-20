@@ -7,6 +7,7 @@ import {
   Scissors,
   Settings,
   Sun,
+  TerminalSquare,
   Waves,
 } from 'lucide-react';
 import { ActiveModule, Theme } from '../core/types';
@@ -28,6 +29,7 @@ const MODULES: Array<{ id: ActiveModule; icon: React.FC<{ className?: string }> 
   { id: 'cleaner', icon: Scissors },
   { id: 'humanizer', icon: Waves },
   { id: 'grammar', icon: CheckCheck },
+  { id: 'promptlint', icon: TerminalSquare },
 ];
 
 export const Sidebar: React.FC<SidebarProps> = ({

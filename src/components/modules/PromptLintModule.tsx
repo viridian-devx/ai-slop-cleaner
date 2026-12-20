@@ -1,0 +1,856 @@
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  ChevronDown,
+  ClipboardPaste,
+  Copy,
+  Download,
+  Eraser,
+  Loader2,
+  RotateCcw,
+  Send,
+  TriangleAlert,
+  Upload,
+  Wand2,
+} from 'lucide-react';
+import { computeCompressionPct } from '../../core/diff';
+import { downloadTextFile, generatePromptLintMarkdown } from '../../core/export';
+import {
+  CONSTRAINT_CHIPS,
+  applyHintFix,
+  applyIssueFix,
+  buildMetaPromptBundle,
+  canFixIssue,
+  fixAllHints,
+  getFixLabel,
+  toggleConstraintChip,
+} from '../../core/promptlint/fixer';
+import { ISSUE_LABELS, SCENARIO_LABELS, detectPromptLocale } from '../../core/promptlint/i18n';
+import { runLocalDiagnosis } from '../../core/promptlint/localAnalyzer';
+import { computeLocalScore, runLocalLint } from '../../core/promptlint/rules';
+import { estimateTokens, extractPlaceholders } from '../../core/promptlint/tokens';
+import type {
+  DiagnosisResult,
+  ExamplePrompt,
+  IssueType,
+  LocalHint,
+  PromptIssue,
+  Scenario,
+} from '../../core/promptlint/types';
+import type { EngineMode, Language } from '../../core/types';
+import { useLanguage } from '../../i18n';
+import { DiffViewer } from '../DiffViewer';
+
+type TabId = 'concise' | 'strict' | 'issues' | 'diff';
+const SCENARIOS: Scenario[] = ['general', 'coding', 'agent', 'analysis', 'writing', 'academic'];
+
+const ISSUE_TONE: Record<IssueType, { dot: string; badge: string }> = {
+  conflict: {
+    dot: 'bg-rose-600 dark:bg-rose-400',
+    badge: 'border-rose-500/25 bg-rose-500/10 text-rose-800 dark:text-rose-200',
+  },
+  vague_term: {
+    dot: 'bg-amber-600 dark:bg-amber-400',
+    badge: 'border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-200',
+  },
+  redundant_fluff: {
+    dot: 'bg-accent',
+    badge: 'border-accent/25 bg-accent-soft text-accent',
+  },
+  missing_constraint: {
+    dot: 'bg-orange-600 dark:bg-orange-400',
+    badge: 'border-orange-500/25 bg-orange-500/10 text-orange-800 dark:text-orange-200',
+  },
+  missing_format: {
+    dot: 'bg-sky-600 dark:bg-sky-400',
+    badge: 'border-sky-500/25 bg-sky-500/10 text-sky-800 dark:text-sky-200',
+  },
+};
+
+function getClarityTone(score: number): string {
+  if (score >= 78) return 'text-sage';
+  if (score >= 52) return 'text-amber-700 dark:text-amber-300';
+  return 'text-rose-700 dark:text-rose-300';
+}
+
+interface PromptLintModuleProps {
+  text: string;
+  scenario: Scenario;
+  engineMode: EngineMode;
+  result: DiagnosisResult | null;
+  analyzedInput: string;
+  engineLabel: 'local' | 'llm' | 'demo' | null;
+  modelName?: string;
+  isRunning: boolean;
+  fallbackError: string | null;
+  examples: ExamplePrompt[];
+  onChangeText: (v: string) => void;
+  onChangeScenario: (s: Scenario) => void;
+  onChangeEngine: (e: EngineMode) => void;
+  onApplyLocalUpdate: (nextText: string, nextResult: DiagnosisResult, prevInput: string) => void;
+  onSelectExample: (ex: ExamplePrompt) => void;
+  onRun: () => void;
+  onClear: () => void;
+  onSwitchLanguage: (lang: Language) => void;
+  onNotify: (msg: string, tone?: 'success' | 'warning' | 'info') => void;
+}
+
+export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
+  text,
+  scenario,
+  engineMode,
+  result,
+  analyzedInput,
+  engineLabel,
+  modelName,
+  isRunning,
+  fallbackError,
+  examples,
+  onChangeText,
+  onChangeScenario,
+  onChangeEngine,
+  onApplyLocalUpdate,
+  onSelectExample,
+  onRun,
+  onClear,
+  onSwitchLanguage,
+  onNotify,
+}) => {
+  const { lang, t } = useLanguage();
+  const [tab, setTab] = useState<TabId>('concise');
+  const [diffTarget, setDiffTarget] = useState<'concise' | 'strict'>('concise');
+  const [filterType, setFilterType] = useState<'all' | IssueType>('all');
+  const [guardsOpen, setGuardsOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const liveHints = useMemo(
+    () => runLocalLint(text, scenario, lang),
+    [text, scenario, lang]
+  );
+  const liveScore = useMemo(() => computeLocalScore(text, liveHints), [text, liveHints]);
+  const liveTokens = useMemo(() => estimateTokens(text), [text]);
+  const detectedLang = useMemo(
+    () => (text.trim().length >= 16 ? detectPromptLocale(text, lang) : null),
+    [text, lang]
+  );
+  const showMismatch = text.trim().length >= 24 && detectedLang !== null && detectedLang !== lang;
+
+  const fixableHintsCount = useMemo(
+    () => liveHints.filter((h) => Boolean(getFixLabel(h.ruleId, h.type, lang))).length,
+    [liveHints, lang]
+  );
+  const fixableIssuesCount = useMemo(
+    () => (result ? result.issues.filter((i) => canFixIssue(i)).length : 0),
+    [result]
+  );
+
+  const currentOutput = useMemo(() => {
+    if (!result) return '';
+    if (tab === 'strict') return result.optimized_strict;
+    if (tab === 'diff') return diffTarget === 'strict' ? result.optimized_strict : result.optimized_concise;
+    return result.optimized_concise;
+  }, [result, tab, diffTarget]);
+
+  const missingPlaceholders = useMemo(() => {
+    if (!result || !analyzedInput) return [];
+    const expected = extractPlaceholders(analyzedInput);
+    if (expected.length === 0) return [];
+    const target =
+      tab === 'strict' || (tab === 'diff' && diffTarget === 'strict')
+        ? result.optimized_strict
+        : result.optimized_concise;
+    return expected.filter((p) => !target.includes(p));
+  }, [result, analyzedInput, tab, diffTarget]);
+
+  const typeCounts = useMemo(() => {
+    const map: Partial<Record<IssueType, number>> = {};
+    if (!result) return map;
+    for (const issue of result.issues) map[issue.type] = (map[issue.type] ?? 0) + 1;
+    return map;
+  }, [result]);
+
+  const displayIssues = useMemo(() => {
+    if (!result) return [];
+    if (filterType === 'all' || !typeCounts[filterType]) return result.issues;
+    return result.issues.filter((i) => i.type === filterType);
+  }, [result, filterType, typeCounts]);
+
+  const conciseCut = result ? computeCompressionPct(analyzedInput, result.optimized_concise) : 0;
+  const strictCut = result ? computeCompressionPct(analyzedInput, result.optimized_strict) : 0;
+
+  const handlePaste = async () => {
+    try {
+      const clip = await navigator.clipboard.readText();
+      if (clip) onChangeText(clip);
+    } catch {
+      onNotify(t.toast.pasteFailed, 'warning');
+    }
+  };
+
+  const handleFile = async (file: File) => {
+    const content = await file.text();
+    onChangeText(content);
+    onNotify(`${t.toast.fileLoaded}: ${file.name}`, 'info');
+  };
+
+  const handleCopy = async (value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      onNotify(t.toast.copied, 'success');
+    } catch {
+      onNotify(t.toast.pasteFailed, 'warning');
+    }
+  };
+
+  const handleCopyWebAi = async () => {
+    const trimmed = text.trim();
+    if (!trimmed) {
+      onNotify(t.toast.noText, 'warning');
+      return;
+    }
+    const bundle = buildMetaPromptBundle(trimmed, scenario, lang);
+    try {
+      await navigator.clipboard.writeText(bundle);
+      onNotify(t.promptlint.webAiCopied, 'success');
+    } catch {
+      onNotify(t.toast.pasteFailed, 'warning');
+    }
+  };
+
+  const handleFixAll = () => {
+    const before = text.trim();
+    if (!before) return;
+    const { text: fixed, appliedCount } = fixAllHints(before, scenario, lang);
+    if (appliedCount === 0 || fixed === before) {
+      onNotify(t.promptlint.noFixable, 'info');
+      return;
+    }
+    const nextRes = runLocalDiagnosis(fixed, scenario, lang);
+    onApplyLocalUpdate(fixed, nextRes, before);
+    setTab('diff');
+    setDiffTarget('concise');
+    onNotify(t.promptlint.allFixed, 'success');
+  };
+
+  const handleFixHint = (hint: LocalHint) => {
+    const el = textareaRef.current;
+    if (el && typeof hint.start === 'number' && typeof hint.end === 'number') {
+      el.focus();
+      el.setSelectionRange(hint.start, hint.end);
+    }
+    if (!getFixLabel(hint.ruleId, hint.type, lang)) return;
+    const before = text;
+    const next = applyHintFix(before, scenario, hint, lang);
+    if (next === before) return;
+    const nextRes = runLocalDiagnosis(next, scenario, lang);
+    onApplyLocalUpdate(next, nextRes, before);
+  };
+
+  const handleFixIssue = (issue: PromptIssue) => {
+    const before = text;
+    const next = applyIssueFix(before, scenario, issue, lang);
+    if (next === before) {
+      onNotify(t.promptlint.manualHint, 'info');
+      return;
+    }
+    const nextRes = runLocalDiagnosis(next, scenario, lang);
+    onApplyLocalUpdate(next, nextRes, before);
+  };
+
+  const handleToggleChip = (chipId: string) => {
+    const chip = CONSTRAINT_CHIPS.find((c) => c.id === chipId);
+    if (!chip) return;
+    const next = toggleConstraintChip(text, chip, lang);
+    onChangeText(next);
+  };
+
+  const handleExport = () => {
+    if (!result) return;
+    const md = generatePromptLintMarkdown(analyzedInput, scenario, result, lang);
+    downloadTextFile(`promptlint-${Date.now()}.md`, md, 'text/markdown;charset=utf-8');
+    onNotify(t.toast.exported, 'success');
+  };
+
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-canvas">
+      {/* Header */}
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-line bg-surface px-6 py-3.5">
+        <div className="min-w-0">
+          <h1 className="font-serif text-[20px] font-semibold leading-tight tracking-tight text-ink">
+            {t.promptlint.title}
+          </h1>
+          <p className="mt-0.5 truncate text-[12px] text-ink-muted">{t.promptlint.subtitle}</p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setMenuOpen((v) => !v)}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-canvas px-3 text-[12px] font-medium text-ink-secondary transition hover:border-line-strong hover:text-ink"
+            >
+              <span>{t.common.examples}</span>
+              <ChevronDown className="h-3.5 w-3.5 text-ink-muted" />
+            </button>
+            {menuOpen && (
+              <div
+                className="absolute right-0 z-30 mt-1.5 w-72 rounded-lg border border-line-strong bg-surface p-1 shadow-float animate-fade-in"
+                onMouseLeave={() => setMenuOpen(false)}
+              >
+                {examples.map((ex) => (
+                  <button
+                    key={ex.id}
+                    type="button"
+                    onClick={() => {
+                      onSelectExample(ex);
+                      setTab('concise');
+                      setFilterType('all');
+                      setMenuOpen(false);
+                    }}
+                    className="block w-full rounded-md px-3 py-2 text-left transition hover:bg-elevated"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[12px] font-medium text-ink">{ex.title[lang]}</span>
+                      <span className="font-mono text-[10px] text-accent">
+                        {ex.result[lang].score}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 line-clamp-1 text-[11px] text-ink-muted">
+                      {ex.tag[lang]} · {SCENARIO_LABELS[lang][ex.scenario].label}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <select
+            value={engineMode}
+            onChange={(e) => onChangeEngine(e.target.value as EngineMode)}
+            className="h-8 rounded-md border border-line bg-canvas px-2.5 text-[12px] text-ink-secondary focus:border-accent focus:outline-none"
+          >
+            <option value="auto">{t.common.engine.auto}</option>
+            <option value="local">{t.common.engine.local}</option>
+            <option value="llm">{t.common.engine.llm}</option>
+          </select>
+        </div>
+      </header>
+
+      {/* Dual full-bleed writing sheets */}
+      <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-2">
+        {/* LEFT: Prompt editor */}
+        <section
+          className={`relative flex min-h-0 flex-col border-b border-line bg-surface md:border-b-0 md:border-r ${
+            dragging ? 'ring-2 ring-inset ring-accent/40' : ''
+          }`}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
+            const f = e.dataTransfer.files?.[0];
+            if (f) void handleFile(f);
+          }}
+        >
+          {dragging && (
+            <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-surface/85 text-[13px] font-medium text-accent">
+              {t.common.dropHint}
+            </div>
+          )}
+
+          {/* Left toolbar */}
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line px-6 py-2.5 text-[12px]">
+            <div className="flex flex-wrap items-center gap-1">
+              {SCENARIOS.map((sc) => {
+                const active = scenario === sc;
+                return (
+                  <button
+                    key={sc}
+                    type="button"
+                    title={SCENARIO_LABELS[lang][sc].description}
+                    onClick={() => onChangeScenario(sc)}
+                    className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
+                      active
+                        ? 'bg-accent-soft text-accent'
+                        : 'text-ink-muted hover:bg-elevated hover:text-ink'
+                    }`}
+                  >
+                    {SCENARIO_LABELS[lang][sc].shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-1">
+              <input
+                ref={fileRef}
+                type="file"
+                accept=".txt,.md,.markdown"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) void handleFile(f);
+                  e.target.value = '';
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                title={t.common.importFile}
+                className="rounded p-1.5 text-ink-muted hover:bg-elevated hover:text-ink"
+              >
+                <Upload className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => void handlePaste()}
+                title={t.common.paste}
+                className="rounded p-1.5 text-ink-muted hover:bg-elevated hover:text-ink"
+              >
+                <ClipboardPaste className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={onClear}
+                disabled={!text}
+                title={t.common.clear}
+                className="rounded p-1.5 text-ink-muted hover:bg-elevated hover:text-ink disabled:opacity-35"
+              >
+                <Eraser className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {showMismatch && (
+            <div className="flex shrink-0 items-center justify-between border-b border-line bg-elevated px-6 py-1.5 text-[11px] text-ink-secondary">
+              <span>{t.common.langMismatch}</span>
+              <button
+                type="button"
+                onClick={() => detectedLang && onSwitchLanguage(detectedLang)}
+                className="font-medium text-accent hover:underline"
+              >
+                {t.common.switchLang}
+              </button>
+            </div>
+          )}
+
+          {/* Monospace prompt input inside warm paper surface */}
+          <textarea
+            ref={textareaRef}
+            value={text}
+            onChange={(e) => onChangeText(e.target.value)}
+            spellCheck={false}
+            placeholder={t.promptlint.placeholder}
+            className="min-h-0 flex-1 resize-none bg-transparent px-6 py-5 font-mono text-[13px] leading-[1.78] text-ink placeholder:text-ink-muted/70 focus:outline-none"
+          />
+
+          {/* Live lint chips */}
+          {text.trim() && liveHints.length > 0 && (
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-t border-line bg-elevated/40 px-6 py-2">
+              {liveHints.slice(0, 6).map((hint) => {
+                const tone = ISSUE_TONE[hint.type];
+                return (
+                  <button
+                    key={hint.id}
+                    type="button"
+                    onClick={() => handleFixHint(hint)}
+                    title={`${hint.reason}\n${hint.suggestion}`}
+                    className={`inline-flex max-w-[180px] items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium transition hover:opacity-80 ${tone.badge}`}
+                  >
+                    <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${tone.dot}`} />
+                    <span className="truncate">{hint.label}</span>
+                  </button>
+                );
+              })}
+              {liveHints.length > 6 && (
+                <span className="font-mono text-[11px] text-ink-muted">+{liveHints.length - 6}</span>
+              )}
+              {fixableHintsCount > 0 && (
+                <button
+                  type="button"
+                  onClick={handleFixAll}
+                  className="ml-auto inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2 py-0.5 text-[11px] font-medium text-ink transition hover:border-line-strong"
+                >
+                  <Wand2 className="h-3 w-3 text-accent" />
+                  {t.promptlint.fixAll} ({fixableHintsCount})
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Collapsible guardrail blocks */}
+          <div className="shrink-0 border-t border-line bg-elevated/25 px-6 py-2">
+            <button
+              type="button"
+              onClick={() => setGuardsOpen((v) => !v)}
+              className="flex w-full items-center justify-between text-[11px] font-medium text-ink-secondary hover:text-ink"
+            >
+              <span>{t.promptlint.guardrails}</span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 text-ink-muted transition ${guardsOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
+            {guardsOpen && (
+              <div className="mt-2 flex flex-wrap gap-1.5 pb-1 animate-fade-in">
+                {CONSTRAINT_CHIPS.map((chip) => {
+                  const active = chip.detect.test(text);
+                  return (
+                    <button
+                      key={chip.id}
+                      type="button"
+                      onClick={() => handleToggleChip(chip.id)}
+                      title={chip.snippet[lang]}
+                      className={`rounded-md border px-2 py-1 text-[11px] font-medium transition ${
+                        active
+                          ? 'border-sage/40 bg-sage-soft text-sage'
+                          : 'border-line bg-surface text-ink-secondary hover:border-line-strong hover:text-ink'
+                      }`}
+                    >
+                      {active ? '✓ ' : '+ '}
+                      {chip.label[lang]}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Left footer actions */}
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line bg-surface px-6 py-3">
+            <div className="flex items-center gap-3 font-mono text-[11px] tabular-nums text-ink-muted">
+              <span>
+                {text.length} {t.common.chars}
+              </span>
+              <span>
+                ~{liveTokens} {t.promptlint.tokens}
+              </span>
+              {text.trim() && (
+                <span className={`font-medium ${getClarityTone(liveScore)}`}>
+                  {t.promptlint.clarityScore} {liveScore}
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleCopyWebAi()}
+                disabled={!text.trim()}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-canvas px-3 text-[12px] font-medium text-ink-secondary transition hover:border-line-strong hover:text-ink disabled:opacity-40"
+              >
+                <Send className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">{t.promptlint.copyWebAi}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onRun}
+                disabled={isRunning}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-accent px-4 text-[12px] font-medium text-white transition hover:bg-accent-hover disabled:opacity-60"
+              >
+                {isRunning && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                <span>{isRunning ? t.common.running : t.promptlint.run}</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* RIGHT: Diagnostic report & output */}
+        <section className="flex min-h-0 flex-col bg-canvas">
+          {fallbackError && (
+            <div className="flex shrink-0 items-center gap-2 border-b border-line bg-amber-500/10 px-6 py-2 text-[11px] text-amber-800 dark:text-amber-200">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">
+                {t.common.fallbackNotice} {fallbackError}
+              </span>
+            </div>
+          )}
+
+          {!result ? (
+            <div className="flex flex-1 flex-col items-center justify-center px-8 text-center">
+              <div className="max-w-sm space-y-3">
+                <h2 className="font-serif text-[18px] font-semibold text-ink">
+                  {t.promptlint.emptyTitle}
+                </h2>
+                <p className="text-[13px] leading-relaxed text-ink-secondary">
+                  {t.promptlint.emptyDesc}
+                </p>
+                {examples[0] && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectExample(examples[0]);
+                      setTab('concise');
+                    }}
+                    className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3.5 text-[12px] font-medium text-ink transition hover:bg-elevated"
+                  >
+                    {t.promptlint.tryDemo}
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="flex min-h-0 flex-1 flex-col">
+              {/* Metrics strip */}
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-line bg-surface px-6 py-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex items-baseline gap-1.5">
+                    <span className={`font-serif text-[26px] font-semibold leading-none tabular-nums ${getClarityTone(result.score)}`}>
+                      {result.score}
+                    </span>
+                    <span className="text-[11px] text-ink-muted">/100 {t.promptlint.clarityScore}</span>
+                  </div>
+                  <div className="hidden h-5 w-px bg-line sm:block" />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      {engineLabel && (
+                        <span className="rounded bg-elevated px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary">
+                          {t.common.engineBadge[engineLabel]}
+                          {engineLabel === 'llm' && modelName ? ` · ${modelName}` : ''}
+                        </span>
+                      )}
+                      <span className="font-mono text-[11px] tabular-nums text-ink-muted">
+                        {analyzedInput.trim().length} → {result.optimized_concise.trim().length} (−{conciseCut}%)
+                      </span>
+                    </div>
+                    <p className="mt-0.5 truncate text-[12px] text-ink-secondary">{result.summary}</p>
+                  </div>
+                </div>
+
+                {fixableIssuesCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleFixAll}
+                    className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-accent/35 bg-accent-soft px-2.5 text-[11px] font-medium text-accent transition hover:opacity-85"
+                  >
+                    <Wand2 className="h-3 w-3" />
+                    {t.promptlint.fixAll} ({fixableIssuesCount})
+                  </button>
+                )}
+              </div>
+
+              {/* Tabs */}
+              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line bg-surface px-6">
+                <div className="flex gap-5 text-[12px]">
+                  {(
+                    [
+                      { id: 'concise', label: `${t.promptlint.tabs.concise}` },
+                      { id: 'strict', label: `${t.promptlint.tabs.strict}` },
+                      { id: 'issues', label: `${t.promptlint.tabs.issues} (${result.issues.length})` },
+                      { id: 'diff', label: t.promptlint.tabs.diff },
+                    ] as Array<{ id: TabId; label: string }>
+                  ).map((item) => {
+                    const active = tab === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setTab(item.id)}
+                        className={`relative py-2.5 font-medium transition ${
+                          active ? 'text-ink' : 'text-ink-muted hover:text-ink'
+                        }`}
+                      >
+                        {item.label}
+                        {active && (
+                          <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-accent" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onChangeText(currentOutput || result.optimized_concise);
+                      onNotify(t.promptlint.appliedBack, 'info');
+                    }}
+                    title={t.promptlint.applyBack}
+                    className="inline-flex h-7 items-center gap-1 rounded px-2 text-[11px] text-ink-secondary hover:bg-elevated hover:text-ink"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    <span className="hidden lg:inline">{t.promptlint.applyBack}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExport}
+                    title={t.common.exportMd}
+                    className="inline-flex h-7 items-center gap-1 rounded px-2 text-[11px] text-ink-secondary hover:bg-elevated hover:text-ink"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopy(currentOutput || result.optimized_concise)}
+                    className="inline-flex h-7 items-center gap-1 rounded-md border border-line bg-canvas px-2.5 text-[11px] font-medium text-ink transition hover:border-line-strong"
+                  >
+                    <Copy className="h-3 w-3" />
+                    {t.common.copy}
+                  </button>
+                </div>
+              </div>
+
+              {/* Tab body */}
+              <div className="min-h-0 flex-1 overflow-auto px-6 py-5">
+                {missingPlaceholders.length > 0 && (
+                  <div className="mb-4 flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-800 dark:text-amber-200">
+                    <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      {t.promptlint.placeholderWarn}{' '}
+                      <code className="font-mono font-semibold">{missingPlaceholders.join(', ')}</code>
+                    </span>
+                  </div>
+                )}
+
+                {(tab === 'concise' || tab === 'strict') && (
+                  <div className="flex h-full flex-col gap-3">
+                    <p className="text-[12px] text-ink-muted">
+                      {tab === 'concise' ? t.promptlint.conciseNote : t.promptlint.strictNote}
+                    </p>
+                    <div className="flex-1 rounded-lg border border-line bg-surface p-5 font-mono text-[13px] leading-[1.82] text-ink whitespace-pre-wrap break-words">
+                      {tab === 'concise' ? result.optimized_concise : result.optimized_strict}
+                    </div>
+                  </div>
+                )}
+
+                {tab === 'issues' && (
+                  <div className="space-y-3">
+                    {result.issues.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pb-1">
+                        <button
+                          type="button"
+                          onClick={() => setFilterType('all')}
+                          className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
+                            filterType === 'all'
+                              ? 'bg-ink text-canvas'
+                              : 'bg-surface text-ink-secondary hover:bg-elevated'
+                          }`}
+                        >
+                          {t.cleaner.allOn} ({result.issues.length})
+                        </button>
+                        {(Object.keys(typeCounts) as IssueType[]).map((type) => (
+                          <button
+                            key={type}
+                            type="button"
+                            onClick={() => setFilterType(filterType === type ? 'all' : type)}
+                            className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium transition ${
+                              filterType === type
+                                ? 'bg-ink text-canvas'
+                                : 'bg-surface text-ink-secondary hover:bg-elevated'
+                            }`}
+                          >
+                            <span className={`h-1.5 w-1.5 rounded-full ${ISSUE_TONE[type].dot}`} />
+                            {ISSUE_LABELS[lang][type].label} ({typeCounts[type]})
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {displayIssues.length === 0 ? (
+                      <div className="rounded-lg border border-line bg-surface px-6 py-12 text-center">
+                        <h3 className="font-serif text-[15px] font-semibold text-ink">
+                          {t.promptlint.noIssuesTitle}
+                        </h3>
+                        <p className="mt-1 text-[12px] text-ink-muted">
+                          {t.promptlint.noIssuesDesc}
+                        </p>
+                      </div>
+                    ) : (
+                      displayIssues.map((issue, idx) => {
+                        const tone = ISSUE_TONE[issue.type];
+                        const fixable = canFixIssue(issue);
+                        return (
+                          <article
+                            key={`${issue.type}-${idx}`}
+                            className="flex items-start justify-between gap-3 rounded-lg border border-line bg-surface p-4"
+                          >
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span
+                                  className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10.5px] font-medium ${tone.badge}`}
+                                >
+                                  <span className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} />
+                                  {ISSUE_LABELS[lang][issue.type].label}
+                                </span>
+                                {issue.quote ? (
+                                  <code className="max-w-full truncate rounded bg-elevated px-1.5 py-0.5 font-mono text-[11px] text-ink">
+                                    “{issue.quote}”
+                                  </code>
+                                ) : (
+                                  <span className="font-mono text-[11px] text-ink-muted">
+                                    {t.promptlint.globalLabel}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[13px] font-medium text-ink">{issue.reason}</p>
+                              <p className="text-[12px] text-ink-muted">{issue.suggestion}</p>
+                            </div>
+                            {fixable && (
+                              <button
+                                type="button"
+                                onClick={() => handleFixIssue(issue)}
+                                className="shrink-0 rounded-md border border-line bg-canvas px-2.5 py-1 text-[11px] font-medium text-ink transition hover:border-accent hover:text-accent"
+                              >
+                                {t.promptlint.fixOne}
+                              </button>
+                            )}
+                          </article>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
+
+                {tab === 'diff' && (
+                  <div className="flex h-full flex-col gap-3">
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setDiffTarget('concise')}
+                        className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
+                          diffTarget === 'concise'
+                            ? 'bg-ink text-canvas'
+                            : 'bg-surface text-ink-secondary hover:bg-elevated'
+                        }`}
+                      >
+                        {t.promptlint.diffConcise} (−{conciseCut}%)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDiffTarget('strict')}
+                        className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
+                          diffTarget === 'strict'
+                            ? 'bg-ink text-canvas'
+                            : 'bg-surface text-ink-secondary hover:bg-elevated'
+                        }`}
+                      >
+                        {t.promptlint.diffStrict} (−{strictCut}%)
+                      </button>
+                    </div>
+                    <div className="min-h-0 flex-1 rounded-lg border border-line bg-surface p-5">
+                      <DiffViewer
+                        original={analyzedInput}
+                        revised={
+                          diffTarget === 'strict'
+                            ? result.optimized_strict
+                            : result.optimized_concise
+                        }
+                        lang={lang}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+};

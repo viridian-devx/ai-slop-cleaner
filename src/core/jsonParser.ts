@@ -13,10 +13,22 @@ import {
   SlopSeverity,
 } from './types';
 import { getWaterRatioLabel } from './metrics';
+import type {
+  DiagnosisResult as PromptDiagnosisResult,
+  IssueType as PromptIssueType,
+  PromptIssue,
+} from './promptlint/types';
 
 const VALID_SLOP_CATS = new Set<string>(SLOP_CATEGORIES);
 const VALID_GRAMMAR_CATS = new Set<string>(GRAMMAR_CATEGORIES);
 const VALID_GRAMMAR_SEVS = new Set<string>(['error', 'warning', 'style']);
+const VALID_PROMPT_TYPES = new Set<string>([
+  'vague_term',
+  'redundant_fluff',
+  'missing_constraint',
+  'missing_format',
+  'conflict',
+]);
 
 function stripThinkingTags(raw: string): string {
   // Handle closed <think>...</think> and leading unclosed <think>... without corrupting JSON content
@@ -214,4 +226,49 @@ export function parseGrammarJson(rawOutput: string, lang: Language, originalFall
     engine: 'llm',
     language: lang,
   };
+}
+
+export function parsePromptLintJson(rawOutput: string, lang: Language): PromptDiagnosisResult {
+  const parsed = parseJsonObject(rawOutput, lang);
+  let scoreRaw = Number(parsed.score);
+  if (!Number.isFinite(scoreRaw) && typeof parsed.score === 'string') {
+    const m = parsed.score.match(/(-?\d+(?:\.\d+)?)/);
+    if (m) scoreRaw = Number(m[1]);
+  }
+  const score = Number.isFinite(scoreRaw) ? Math.max(0, Math.min(100, Math.round(scoreRaw))) : 60;
+  const summary =
+    typeof parsed.summary === 'string' && parsed.summary.trim()
+      ? parsed.summary.trim()
+      : lang === 'zh'
+        ? '已完成提示词诊断与重构。'
+        : 'Prompt diagnosis completed.';
+
+  const rawIssues = Array.isArray(parsed.issues) ? parsed.issues : [];
+  const issues: PromptIssue[] = rawIssues
+    .filter((it): it is Record<string, unknown> => Boolean(it && typeof it === 'object'))
+    .map((it) => ({
+      type:
+        typeof it.type === 'string' && VALID_PROMPT_TYPES.has(it.type)
+          ? (it.type as PromptIssueType)
+          : 'vague_term',
+      quote: typeof it.quote === 'string' && it.quote.trim() ? it.quote.trim() : null,
+      reason: typeof it.reason === 'string' && it.reason.trim() ? it.reason.trim() : '',
+      suggestion: typeof it.suggestion === 'string' && it.suggestion.trim() ? it.suggestion.trim() : '',
+    }))
+    .filter((it) => it.reason.length > 0 || it.suggestion.length > 0);
+
+  const optimized_concise =
+    typeof parsed.optimized_concise === 'string' ? parsed.optimized_concise.trim() : '';
+  const optimized_strict =
+    typeof parsed.optimized_strict === 'string' ? parsed.optimized_strict.trim() : '';
+
+  if (!optimized_concise || !optimized_strict) {
+    throw new Error(
+      lang === 'zh'
+        ? '模型未返回 optimized_concise 或 optimized_strict 字段。'
+        : 'Model response missing optimized_concise or optimized_strict.'
+    );
+  }
+
+  return { score, summary, issues, optimized_concise, optimized_strict };
 }

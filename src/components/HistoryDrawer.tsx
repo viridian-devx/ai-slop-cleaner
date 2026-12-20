@@ -90,7 +90,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
             />
           </div>
           <div className="flex gap-1.5 text-[11px]">
-            {(['all', 'cleaner', 'humanizer', 'grammar'] as const).map((mod) => (
+            {(['all', 'cleaner', 'humanizer', 'grammar', 'promptlint'] as const).map((mod) => (
               <button
                 key={mod}
                 type="button"

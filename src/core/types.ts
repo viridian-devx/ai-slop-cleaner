@@ -1,6 +1,11 @@
+import type {
+  DiagnosisResult as PromptDiagnosisResult,
+  Scenario as PromptScenario,
+} from './promptlint/types';
+
 export type Language = 'zh' | 'en';
 export type Theme = 'light' | 'dark';
-export type ActiveModule = 'cleaner' | 'humanizer' | 'grammar';
+export type ActiveModule = 'cleaner' | 'humanizer' | 'grammar' | 'promptlint';
 export type EngineMode = 'auto' | 'local' | 'llm';
 
 export type SlopCategory =
@@ -266,6 +271,8 @@ export interface HistoryEntry {
   cleanerResult?: CleanerResult;
   humanizerResult?: RewriteResult;
   grammarResult?: GrammarResult;
+  promptResult?: PromptDiagnosisResult;
+  promptScenario?: PromptScenario;
   pinned?: boolean;
 }
 

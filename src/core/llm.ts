@@ -17,7 +17,15 @@ import {
   buildHumanizerSystemPrompt,
   buildUserPrompt,
 } from './prompts';
-import { parseCleanerJson, parseGrammarJson, parseHumanizerJson } from './jsonParser';
+import { parseCleanerJson, parseGrammarJson, parseHumanizerJson, parsePromptLintJson } from './jsonParser';
+import {
+  buildSystemPrompt as buildPromptLintSystemPrompt,
+  buildUserPrompt as buildPromptLintUserPrompt,
+} from './promptlint/prompts';
+import type {
+  DiagnosisResult as PromptDiagnosisResult,
+  Scenario as PromptScenario,
+} from './promptlint/types';
 import { computeSlopScore, computeTextMetrics } from './metrics';
 import { analyzeTextLocal } from './analyzer';
 import { scanSlopRules } from './slopRules';
@@ -317,6 +325,30 @@ export async function runGrammarLlm(
     language: lang,
     model: config.model.trim(),
     latencyMs: Math.max(1, Math.round(ended - started)),
+  };
+}
+
+export async function runPromptLintLlm(
+  text: string,
+  lang: Language,
+  scenario: PromptScenario,
+  config: ApiConfig
+): Promise<{ result: PromptDiagnosisResult; latencyMs: number; model: string }> {
+  const started = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const rawContent = await postChatCompletion(
+    config,
+    [
+      { role: 'system', content: buildPromptLintSystemPrompt(scenario, lang) },
+      { role: 'user', content: buildPromptLintUserPrompt(text, scenario, lang) },
+    ],
+    0.2
+  );
+  const result = parsePromptLintJson(rawContent, lang);
+  const ended = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  return {
+    result,
+    latencyMs: Math.max(1, Math.round(ended - started)),
+    model: config.model.trim(),
   };
 }
 
