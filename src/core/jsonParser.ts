@@ -259,16 +259,36 @@ export function parsePromptLintJson(rawOutput: string, lang: Language): PromptDi
 
   const optimized_concise =
     typeof parsed.optimized_concise === 'string' ? parsed.optimized_concise.trim() : '';
-  const optimized_strict =
+  const rawStandard =
+    typeof parsed.optimized_standard === 'string' ? parsed.optimized_standard.trim() : '';
+  const rawStrict =
     typeof parsed.optimized_strict === 'string' ? parsed.optimized_strict.trim() : '';
+  const optimized_standard = rawStandard || rawStrict;
+  const optimized_detailed =
+    typeof parsed.optimized_detailed === 'string' && parsed.optimized_detailed.trim()
+      ? parsed.optimized_detailed.trim()
+      : undefined;
 
-  if (!optimized_concise || !optimized_strict) {
+  if (!optimized_concise || !optimized_standard) {
     throw new Error(
       lang === 'zh'
-        ? '模型未返回 optimized_concise 或 optimized_strict 字段。'
-        : 'Model response missing optimized_concise or optimized_strict.'
+        ? '模型未返回 optimized_concise 或 optimized_standard/optimized_strict 字段。'
+        : 'Model response missing optimized_concise or optimized_standard/optimized_strict.'
     );
   }
 
-  return { score, summary, issues, optimized_concise, optimized_strict };
+  const detected_inputs = toStringArray(parsed.detected_inputs);
+  const detected_outputs = toStringArray(parsed.detected_outputs);
+
+  return {
+    score,
+    summary,
+    issues,
+    optimized_concise,
+    optimized_strict: optimized_standard,
+    optimized_standard,
+    ...(optimized_detailed ? { optimized_detailed } : {}),
+    ...(detected_inputs.length > 0 ? { detected_inputs } : {}),
+    ...(detected_outputs.length > 0 ? { detected_outputs } : {}),
+  };
 }

@@ -85,12 +85,23 @@ test.describe('Layer 3 · AntiSlop Studio v1.2.0 E2E smoke', () => {
     await page.keyboard.press('Escape');
     await expect(page.locator('kbd', { hasText: 'Esc' })).not.toBeVisible();
 
-    // Switch to PromptLint and verify Conflict Pair Card renders
+    // Switch to PromptLint and verify Conflict Pair Card + 3-tier outputs + I/O strip at 960x660
+    await page.setViewportSize({ width: 960, height: 660 });
     await page.getByRole('button', { name: /提示词优化/ }).click();
-    await page.getByRole('textbox').fill('总结这段报告，字数不超过100字，但至少得写够300字。');
+    await page.getByRole('textbox').fill('总结这段报告和 CSV 报表，字数不超过100字，但至少得写够300字。');
     await page.getByRole('button', { name: /诊断并优化/ }).click();
     await expect(page.locator('[data-tool="promptlint"]')).toContainText('不超过100字');
     await expect(page.locator('[data-tool="promptlint"]')).toContainText('至少得写够300字');
+    await expect(page.locator('[data-tool="promptlint"]')).toContainText('输入输出识别');
+    await page.getByRole('button', { name: '普通版', exact: true }).click();
+    await expect(page.locator('[data-tool="promptlint"]')).toContainText('输出：');
+    await page.getByRole('button', { name: '详细版', exact: true }).click();
+    await expect(page.locator('[data-tool="promptlint"]')).toContainText('## 交付前自检');
+    const plDims = await page.evaluate(() => ({
+      scrollW: document.documentElement.scrollWidth,
+      clientW: document.documentElement.clientWidth,
+    }));
+    expect(plDims.scrollW).toBeLessThanOrEqual(plDims.clientW);
   });
 
   test('triggers .md report download cleanly in Cleaner', async ({ page }) => {

@@ -9,7 +9,7 @@
 1. **文章去噪器（Slop Cleaner）**：面向**人类读者**。剔除客套开场、鸡汤收尾、机械过渡与黑话；默认「保留文章感」与「紧致短文」严禁拆成要点列表。已加入引号内元引用保护及 `闭环温控 / 抓手卡扣 / 对齐表格 / robust coffee` 等多义词防误伤。
 2. **降 AI 率重构（Humanizer）**：面向**人类读者**。先在纯本地计算**句长波动度 σ（Burstiness）**、**平均句长**、**连接词密度**、**词汇丰富度**与**高频模板词**，再结合风格预设打破机械节奏。
 3. **语法与表达校对（Grammar Check）**：面向**人类读者**。检查错别字、中英文标点混用、主谓搭配、语病与翻译腔，支持逐条 **采纳 / 忽略**。
-4. **提示词优化器（Prompt Lint）**：专门面向 **AI 指令**（`通用 / 代码 / Agent / 分析 / 写作 / 学术`）。诊断模糊词、冗余人设、逻辑冲突与约束缺口，保留 `{{占位符}}` 与代码块，提供原地一键修复、约束积木、「去噪版 / 轻边界 / 问题清单 / 改动对比」四栏及「打包给网页 AI」。
+4. **提示词优化器（Prompt Lint）**：专门面向 **AI 指令**（`通用 / 代码 / Agent / 分析 / 写作 / 学术`）。诊断模糊词、冗余人设、逻辑冲突与约束缺口；内置 **27 种输入类型与 32 种输出形态判断库**（`ioCatalog.ts`）；生成 **精简版 / 普通版 / 详细版** 三档输出；保留 `{{占位符}}` 与代码块，支持三档 Diff、一键修复、约束积木与「打包给网页 AI」。
 
 > **零 API Key 离线可用**：四个模块均内置纯本地确定性引擎，无需联网即可体验完整功能；也可连接本地 **Ollama** 或任意 OpenAI 兼容端点（LM Studio、DeepSeek、OpenAI、Gemini、OpenRouter、硅基流动）做深度改写。Tauri 桌面版通过 Rust 原生 HTTP 代理（`reqwest` + `rustls-tls`）彻底规避 WebView CORS 限制。
 
@@ -38,7 +38,7 @@
 ```bash
 npm install
 npm run dev          # 启动本地预览 http://localhost:1420
-npm test             # 运行 Layer 1 + Layer 2 测试（16 个文件，120 条用例）
+npm test             # 运行 Layer 1 + Layer 2 测试（17 个文件，179 条用例）
 npm run test:e2e     # 运行 Layer 3 Playwright 冒烟测试（3 条，复用本机 Chrome）
 npm run lint         # TypeScript 类型检查
 npm run build        # 构建生产产物（零 >500 kB chunk 警告）

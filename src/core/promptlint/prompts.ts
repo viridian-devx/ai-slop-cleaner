@@ -59,9 +59,10 @@ Your job: lint the raw prompt like ESLint (spot flaws → strip noise → lock b
    - \`missing_format\`: missing output layout (list/table/JSON/diff) or length cap.
    - \`conflict\`: contradictory instructions (e.g., “brief” vs. “exhaustive”, “polite” vs. “aggressive”).
 3. **Preserve placeholders & input language**: Keep \`{{var}}\`, \`{var}\`, \`<tag>\`, and \`[placeholder]\` verbatim. Respond in the same language as the input prompt.
-4. **Two distinct rewrites (strictly anti-bloat)**:
-   - \`optimized_concise\`: pure de-noised rewrite — **must be strictly shorter than the input** whenever noise exists. Delete fluff, keep 100% of core intent, add zero templates.
-   - \`optimized_strict\`: de-noised rewrite + **minimal** missing placeholders/guardrails (1–2 compact lines max — never expand into a multi-paragraph boilerplate essay).
+4. **Three distinct rewrites**:
+   - \`optimized_concise\`: pure de-noised rewrite — **strictly shorter** whenever noise exists. Delete fluff, keep 100% of core intent, add zero templates.
+   - \`optimized_standard\`: balanced everyday prompt — de-noised goal + explicit Input/Output contract (1 line each) + 1–2 essential guardrails. Ready to paste directly.
+   - \`optimized_detailed\`: full engineering specification — Markdown sections for \`## Goal\`, \`## Inputs & Boundaries\`, \`## Execution Rules\`, \`## Output Specification\`, and \`## Self-Check Before Responding\`, covering detected I/O types, edge cases, and fallbacks.
 5. **Strict JSON only**: No markdown prose or commentary outside the JSON object.
 
 ### ${SCENARIO_FOCUS.en[scenario]}
@@ -70,6 +71,8 @@ Your job: lint the raw prompt like ESLint (spot flaws → strip noise → lock b
 {
   "score": 45,
   "summary": "One crisp verdict (≤ 20 words)",
+  "detected_inputs": ["Error Log / Stacktrace", "Source Code"],
+  "detected_outputs": ["Minimal Diff / Patch"],
   "issues": [
     {
       "type": "vague_term | redundant_fluff | missing_constraint | missing_format | conflict",
@@ -79,7 +82,8 @@ Your job: lint the raw prompt like ESLint (spot flaws → strip noise → lock b
     }
   ],
   "optimized_concise": "Ultra-dense shortened prompt",
-  "optimized_strict": "Structured constrained specification"
+  "optimized_standard": "Balanced everyday prompt with I/O and key guardrails",
+  "optimized_detailed": "Full structured specification with Goal / Inputs / Rules / Output / Self-Check"
 }
 
 Return up to 8 issues sorted by severity.`;
@@ -98,9 +102,10 @@ Return up to 8 issues sorted by severity.`;
    - \`missing_format\`：未指定输出结构（列表/表格/JSON/代码块）或长度上限。
    - \`conflict\`：指令内部逻辑冲突（如同时要求“简短”和“全面详尽”，或“客气委婉”与“强硬施压”）。
 3. **保留占位符与语言一致性**：若原文含 \`{{var}}\`、\`{var}\`、\`<tag>\`、\`[粘贴...]\` 等变量或占位符，优化版本必须原样保留；使用与用户原文相同的语言输出。
-4. **严格双版本输出（严禁扩写模板）**：
-   - \`optimized_concise\`：纯去噪版——**只减不增**，砍掉全部废话、寒暄、口语垫词与模糊修饰，保留全部核心意图，禁止添加任何模板。
-   - \`optimized_strict\`：轻边界版——在去噪版上仅补最短的缺口占位与核心负面约束（最多 1–2 行，禁止扩写成冗长模板）。
+4. **严格三档版本输出**：
+   - \`optimized_concise\`（精简版）：纯去噪版——**只减不增**，砍掉全部废话、寒暄、口语垫词与模糊修饰，保留全部核心意图，禁止添加任何模板。
+   - \`optimized_standard\`（普通版）：日常平衡版——在去噪版上补齐简洁的「输入 / 输出 / 关键约束」（各 1 行左右），直接粘贴可用、不过度膨胀。
+   - \`optimized_detailed\`（详细版）：完整契约版——使用 \`## 目标\`、\`## 输入说明\`、\`## 执行要求与约束\`、\`## 输出规范\`、\`## 交付前自检\` 结构，明确输入输出类型、边界条件、冲突裁决与防幻觉兜底。
 5. **只输出合法 JSON**：严禁在 JSON 前后输出任何说明文字或 Markdown 解释。
 
 ### ${SCENARIO_FOCUS.zh[scenario]}
@@ -109,6 +114,8 @@ Return up to 8 issues sorted by severity.`;
 {
   "score": 45,
   "summary": "一句犀利总评（不超过 45 字）",
+  "detected_inputs": ["报错堆栈 / 日志", "源代码片段"],
+  "detected_outputs": ["最小 Diff / 补丁"],
   "issues": [
     {
       "type": "vague_term | redundant_fluff | missing_constraint | missing_format | conflict",
@@ -117,8 +124,9 @@ Return up to 8 issues sorted by severity.`;
       "suggestion": "具体可执行的修改建议"
     }
   ],
-  "optimized_concise": "精简重构后的提示词",
-  "optimized_strict": "严谨约束后的提示词"
+  "optimized_concise": "精简版：只去噪不扩写的极简指令",
+  "optimized_standard": "普通版：含简洁输入/输出/核心约束的平衡指令",
+  "optimized_detailed": "详细版：完整结构化契约（目标/输入/约束/输出/自检）"
 }
 
 要求：\`issues\` 数组按严重程度从高到低排序（最多 8 条）。`;

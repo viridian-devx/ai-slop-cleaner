@@ -201,4 +201,35 @@ describe('Layer 2 · Component & App interaction tests', () => {
     });
     expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe(enDirtyText);
   });
+
+  it('switches PromptLint across 精简版 / 普通版 / 详细版 tabs and displays detected I/O', async () => {
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /提示词优化/ }));
+    await waitFor(() => {
+      expect(document.querySelector('[data-tool="promptlint"]')).not.toBeNull();
+    });
+
+    const plTextarea = await screen.findByRole('textbox');
+    fireEvent.change(plTextarea, {
+      target: { value: '请帮我排查这个报错日志 TypeError，并分析 {{code}}，给出最小 diff 补丁。' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /诊断并优化/ }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/输入输出识别/)).toBeInTheDocument();
+    });
+    expect(screen.getByText(/报错堆栈 \/ 日志/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '普通版' }));
+    expect(await screen.findByText(/普通版：平衡日常可用/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '详细版' }));
+    expect(await screen.findByText(/## 交付前自检/)).toBeInTheDocument();
+    expect(screen.getByText(/## 输出规范/)).toBeInTheDocument();
+  });
 });

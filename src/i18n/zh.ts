@@ -147,7 +147,11 @@ export interface Messages {
     tryDemo: string;
     clarityScore: string;
     tokens: string;
-    tabs: { concise: string; strict: string; issues: string; diff: string };
+    tabs: { concise: string; standard: string; detailed: string; issues: string; diff: string };
+    ioDetectedLabel: string;
+    ioInputLabel: string;
+    ioOutputLabel: string;
+    ioGenericInput: string;
     executability: string;
     conflictCardTitle: string;
     conflictLabel: string;
@@ -157,6 +161,8 @@ export interface Messages {
     looksLikeProse: string;
     switchToCleaner: string;
     conciseNote: string;
+    standardNote: string;
+    detailedNote: string;
     strictNote: string;
     guardrails: string;
     fixAll: string;
@@ -168,6 +174,8 @@ export interface Messages {
     placeholderWarn: string;
     globalLabel: string;
     diffConcise: string;
+    diffStandard: string;
+    diffDetailed: string;
     diffStrict: string;
     allFixed: string;
     noFixable: string;
@@ -417,16 +425,22 @@ export const zh: Messages = {
     tryDemo: '载入提示词样例',
     clarityScore: '清晰度',
     tokens: 'tok',
-    tabs: { concise: '精简指令', strict: '严谨契约', issues: '诊断报告', diff: 'Diff' },
+    tabs: { concise: '精简版', standard: '普通版', detailed: '详细版', issues: '诊断', diff: 'Diff' },
+    ioDetectedLabel: '输入输出识别',
+    ioInputLabel: '输入',
+    ioOutputLabel: '输出',
+    ioGenericInput: '任务描述内联',
     executability: '指令可执行度',
     conflictCardTitle: '逻辑冲突对抗',
     conflictLabel: '冲突',
     conflictsCount: '冲突',
     syntaxWarnCount: '残缺符号',
-    boundaryHint: '面向模型执行：查逻辑冲突、去模糊词、补死约束。',
+    boundaryHint: '面向模型执行：查逻辑冲突、去模糊词、识别输入输出并生成三档指令。',
     looksLikeProse: '这段内容更像是 AI 生成的正文，而非提问指令。',
     switchToCleaner: '一键带去去噪器 →',
-    conciseNote: '仅删去废话、寒暄、口语垫词与无效修饰，绝不扩写模板。',
+    conciseNote: '精简版：仅删废话、寒暄与模糊修饰，只减不增，保留全部核心意图。',
+    standardNote: '普通版：平衡日常可用，补齐简洁的输入 / 输出 / 关键约束（直接粘贴发给 AI）。',
+    detailedNote: '详细版：工程级完整契约（目标 / 输入说明 / 执行约束 / 输出规范 / 自检清单）。',
     strictNote: '在去噪版基础上补齐最短缺口与关键约束，保持紧凑可执行。',
     guardrails: '约束积木',
     fixAll: '全部修复',
@@ -437,7 +451,9 @@ export const zh: Messages = {
     noIssuesDesc: '未发现明显模糊词、冗余人设、逻辑冲突或关键约束缺口。',
     placeholderWarn: '以下变量占位符未在新版本中保留，请核对：',
     globalLabel: '全局缺失',
-    diffConcise: '对比去噪版',
+    diffConcise: '对比精简版',
+    diffStandard: '对比普通版',
+    diffDetailed: '对比详细版',
     diffStrict: '对比轻边界',
     allFixed: '已原地修复问题并更新对比',
     noFixable: '当前没有可自动修复的本地项',

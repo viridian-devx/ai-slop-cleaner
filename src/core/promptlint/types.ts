@@ -21,8 +21,12 @@ export interface DiagnosisResult {
   score: number;              // 0-100 clarity score
   summary: string;            // Single-line verdict
   issues: PromptIssue[];
-  optimized_concise: string;  // High-density concise rewrite
-  optimized_strict: string;   // Strict constrained specification
+  optimized_concise: string;  // 精简版: High-density pure de-noised rewrite
+  optimized_strict: string;   // 兼容字段: 与普通版 (Standard) 对齐
+  optimized_standard?: string; // 普通版: 日常平衡版（去噪 + 明确输入/输出 + 关键约束）
+  optimized_detailed?: string; // 详细版: 工程级完整契约（目标/输入规范/执行约束/输出格式/自检清单）
+  detected_inputs?: string[];  // 识别到的输入类型标签
+  detected_outputs?: string[]; // 识别到的输出形态标签
 }
 
 export interface ApiConfig {
@@ -91,8 +95,8 @@ export type ThemeMode = 'dark' | 'light';
 
 export type EngineMode = 'native' | 'byok';
 
-export type OutputTab = 'issues' | 'concise' | 'strict' | 'diff';
-export type DiffTarget = 'concise' | 'strict';
+export type OutputTab = 'issues' | 'concise' | 'standard' | 'detailed' | 'diff';
+export type DiffTarget = 'concise' | 'standard' | 'detailed';
 export type DiffGranularity = 'word' | 'char';
 export type DiffLayout = 'unified' | 'split';
 

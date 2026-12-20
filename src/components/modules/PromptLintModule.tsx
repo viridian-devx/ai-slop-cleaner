@@ -36,7 +36,9 @@ import {
   toggleConstraintChip,
 } from '../../core/promptlint/fixer';
 import { ISSUE_LABELS, SCENARIO_LABELS, detectPromptLocale } from '../../core/promptlint/i18n';
-import { runLocalDiagnosis } from '../../core/promptlint/localAnalyzer';
+import { extractPromptSlots } from '../../core/promptlint/intent';
+import { detectIoProfile } from '../../core/promptlint/ioCatalog';
+import { buildThreeTierOutputs, runLocalDiagnosis } from '../../core/promptlint/localAnalyzer';
 import { runLocalLint } from '../../core/promptlint/rules';
 import { estimateTokens, extractPlaceholders } from '../../core/promptlint/tokens';
 import type {
@@ -51,8 +53,16 @@ import type { EngineMode, Language } from '../../core/types';
 import { useLanguage } from '../../i18n';
 import { DiffViewer } from '../DiffViewer';
 
-type TabId = 'concise' | 'strict' | 'issues' | 'diff';
+type TabId = 'concise' | 'standard' | 'detailed' | 'issues' | 'diff';
 const SCENARIOS: Scenario[] = ['general', 'coding', 'agent', 'analysis', 'writing', 'academic'];
+
+function formatDeltaPct(original: string, target: string): string {
+  const cut = computeCompressionPct(original, target);
+  if (cut > 0) return `−${cut}%`;
+  const origLen = Math.max(1, original.trim().length);
+  const delta = Math.round(((target.trim().length - original.trim().length) / origLen) * 100);
+  return delta > 0 ? `+${delta}%` : '0%';
+}
 
 const ISSUE_TONE: Record<IssueType, { dot: string; badge: string }> = {
   conflict: {
@@ -130,7 +140,7 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
 }) => {
   const { lang, t } = useLanguage();
   const [tab, setTab] = useState<TabId>('concise');
-  const [diffTarget, setDiffTarget] = useState<'concise' | 'strict'>('concise');
+  const [diffTarget, setDiffTarget] = useState<'concise' | 'standard' | 'detailed'>('concise');
   const [filterType, setFilterType] = useState<'all' | IssueType>('all');
   const [guardsOpen, setGuardsOpen] = useState(false);
   const [dismissedIntent, setDismissedIntent] = useState<string | null>(null);
@@ -156,6 +166,30 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
   }, [text, dismissedIntent]);
   const conflictCount = useMemo(() => countConflictHints(liveHints), [liveHints]);
   const syntaxWarnCount = useMemo(() => countSyntaxWarnings(text), [text]);
+  const liveIo = useMemo(() => {
+    if (!text.trim()) return null;
+    const plLocale = detectPromptLocale(text, lang);
+    const slots = extractPromptSlots(text, text, scenario, plLocale);
+    return detectIoProfile(text, scenario, slots.intent, plLocale);
+  }, [text, scenario, lang]);
+  const resolvedTiers = useMemo(() => {
+    if (!result) return null;
+    const needsFallback =
+      !result.optimized_standard ||
+      !result.optimized_detailed ||
+      !result.detected_inputs ||
+      !result.detected_outputs;
+    const built = needsFallback
+      ? buildThreeTierOutputs(analyzedInput || text, scenario, lang, result.optimized_concise)
+      : null;
+    return {
+      concise: result.optimized_concise,
+      standard: result.optimized_standard ?? built?.standard ?? result.optimized_strict,
+      detailed: result.optimized_detailed ?? built?.detailed ?? result.optimized_strict,
+      inputs: result.detected_inputs ?? built?.detectedInputs ?? [],
+      outputs: result.detected_outputs ?? built?.detectedOutputs ?? [],
+    };
+  }, [result, analyzedInput, text, scenario, lang]);
   const checklist = useMemo(
     () => (result ? buildExecutabilityChecklist(analyzedInput, result.issues, lang) : []),
     [result, analyzedInput, lang]
@@ -175,22 +209,27 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
   );
 
   const currentOutput = useMemo(() => {
-    if (!result) return '';
-    if (tab === 'strict') return result.optimized_strict;
-    if (tab === 'diff') return diffTarget === 'strict' ? result.optimized_strict : result.optimized_concise;
-    return result.optimized_concise;
-  }, [result, tab, diffTarget]);
+    if (!resolvedTiers) return '';
+    if (tab === 'standard') return resolvedTiers.standard;
+    if (tab === 'detailed') return resolvedTiers.detailed;
+    if (tab === 'diff') return resolvedTiers[diffTarget];
+    return resolvedTiers.concise;
+  }, [resolvedTiers, tab, diffTarget]);
 
   const missingPlaceholders = useMemo(() => {
-    if (!result || !analyzedInput) return [];
+    if (!resolvedTiers || !analyzedInput) return [];
     const expected = extractPlaceholders(analyzedInput);
     if (expected.length === 0) return [];
     const target =
-      tab === 'strict' || (tab === 'diff' && diffTarget === 'strict')
-        ? result.optimized_strict
-        : result.optimized_concise;
+      tab === 'standard'
+        ? resolvedTiers.standard
+        : tab === 'detailed'
+          ? resolvedTiers.detailed
+          : tab === 'diff'
+            ? resolvedTiers[diffTarget]
+            : resolvedTiers.concise;
     return expected.filter((p) => !target.includes(p));
-  }, [result, analyzedInput, tab, diffTarget]);
+  }, [resolvedTiers, analyzedInput, tab, diffTarget]);
 
   const typeCounts = useMemo(() => {
     const map: Partial<Record<IssueType, number>> = {};
@@ -205,8 +244,9 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
     return result.issues.filter((i) => i.type === filterType);
   }, [result, filterType, typeCounts]);
 
-  const conciseCut = result ? computeCompressionPct(analyzedInput, result.optimized_concise) : 0;
-  const strictCut = result ? computeCompressionPct(analyzedInput, result.optimized_strict) : 0;
+  const conciseDelta = resolvedTiers ? formatDeltaPct(analyzedInput, resolvedTiers.concise) : '0%';
+  const standardDelta = resolvedTiers ? formatDeltaPct(analyzedInput, resolvedTiers.standard) : '0%';
+  const detailedDelta = resolvedTiers ? formatDeltaPct(analyzedInput, resolvedTiers.detailed) : '0%';
 
   const handlePaste = async () => {
     try {
@@ -295,8 +335,17 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
   };
 
   const handleExport = () => {
-    if (!result) return;
-    const md = generatePromptLintMarkdown(analyzedInput, scenario, result, lang);
+    if (!result || !resolvedTiers) return;
+    const enriched: DiagnosisResult = {
+      ...result,
+      optimized_concise: resolvedTiers.concise,
+      optimized_strict: resolvedTiers.standard,
+      optimized_standard: resolvedTiers.standard,
+      optimized_detailed: resolvedTiers.detailed,
+      detected_inputs: resolvedTiers.inputs,
+      detected_outputs: resolvedTiers.outputs,
+    };
+    const md = generatePromptLintMarkdown(analyzedInput, scenario, enriched, lang);
     downloadTextFile(`promptlint-${Date.now()}.md`, md, 'text/markdown;charset=utf-8');
     onNotify(t.toast.exported, 'success');
   };
@@ -595,6 +644,11 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
                   ⚠ {syntaxWarnCount} {t.promptlint.syntaxWarnCount}
                 </span>
               )}
+              {liveIo && (
+                <span className="hidden rounded border border-line bg-elevated/60 px-1.5 py-0.5 text-[10px] text-ink-secondary sm:inline">
+                  {t.promptlint.ioInputLabel}:{liveIo.inputs.length} → {t.promptlint.ioOutputLabel}:{liveIo.outputs.length || 1}
+                </span>
+              )}
             </div>
 
             <div className="flex items-center gap-2">
@@ -677,7 +731,7 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
                         </span>
                       )}
                       <span className="shrink-0 font-mono text-[11px] tabular-nums text-ink-muted">
-                        {analyzedInput.trim().length} → {result.optimized_concise.trim().length} (−{conciseCut}%)
+                        {analyzedInput.trim().length} → {resolvedTiers ? resolvedTiers.concise.trim().length : result.optimized_concise.trim().length} ({conciseDelta})
                       </span>
                     </div>
                     <p
@@ -701,7 +755,7 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
                 )}
               </div>
 
-              {/* 4-item Executability Checklist */}
+              {/* 4-item Executability Checklist + Detected I/O Strip */}
               <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-elevated/45 px-6 py-2">
                 {checklist.map((item) => (
                   <span
@@ -721,14 +775,33 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
                   </span>
                 ))}
               </div>
+              {resolvedTiers && (resolvedTiers.inputs.length > 0 || resolvedTiers.outputs.length > 0) && (
+                <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-line bg-surface/60 px-6 py-1.5 font-mono text-[10.5px] text-ink-secondary">
+                  <span className="text-ink-muted">{t.promptlint.ioDetectedLabel}:</span>
+                  <span className="rounded border border-line bg-elevated/60 px-1.5 py-0.5">
+                    {t.promptlint.ioInputLabel}:{' '}
+                    {resolvedTiers.inputs.length > 0
+                      ? resolvedTiers.inputs.slice(0, 3).join(' · ')
+                      : t.promptlint.ioGenericInput}
+                    {resolvedTiers.inputs.length > 3 ? ` +${resolvedTiers.inputs.length - 3}` : ''}
+                  </span>
+                  <span className="text-ink-muted">→</span>
+                  <span className="rounded border pl-accent-border pl-accent-soft pl-accent-text px-1.5 py-0.5">
+                    {t.promptlint.ioOutputLabel}:{' '}
+                    {resolvedTiers.outputs.slice(0, 3).join(' · ')}
+                    {resolvedTiers.outputs.length > 3 ? ` +${resolvedTiers.outputs.length - 3}` : ''}
+                  </span>
+                </div>
+              )}
 
-              {/* Tabs */}
-              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line bg-surface px-6">
-                <div className="flex gap-5 text-[12px]">
+              {/* Tabs: Concise / Standard / Detailed / Issues / Diff */}
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-6">
+                <div className="flex flex-wrap gap-x-3.5 gap-y-0 text-[12px] lg:gap-x-4">
                   {(
                     [
-                      { id: 'concise', label: `${t.promptlint.tabs.concise}` },
-                      { id: 'strict', label: `${t.promptlint.tabs.strict}` },
+                      { id: 'concise', label: t.promptlint.tabs.concise },
+                      { id: 'standard', label: t.promptlint.tabs.standard },
+                      { id: 'detailed', label: t.promptlint.tabs.detailed },
                       { id: 'issues', label: `${t.promptlint.tabs.issues} (${result.issues.length})` },
                       { id: 'diff', label: t.promptlint.tabs.diff },
                     ] as Array<{ id: TabId; label: string }>
@@ -739,7 +812,7 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
                         key={item.id}
                         type="button"
                         onClick={() => setTab(item.id)}
-                        className={`relative py-2.5 font-medium transition ${
+                        className={`relative whitespace-nowrap py-2.5 font-medium transition ${
                           active ? 'text-ink' : 'text-ink-muted hover:text-ink'
                         }`}
                       >
@@ -796,13 +869,28 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
                   </div>
                 )}
 
-                {(tab === 'concise' || tab === 'strict') && (
+                {(tab === 'concise' || tab === 'standard' || tab === 'detailed') && resolvedTiers && (
                   <div className="flex h-full flex-col gap-3">
-                    <p className="text-[12px] text-ink-muted">
-                      {tab === 'concise' ? t.promptlint.conciseNote : t.promptlint.strictNote}
-                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-ink-muted">
+                      <p>
+                        {tab === 'concise'
+                          ? t.promptlint.conciseNote
+                          : tab === 'standard'
+                            ? t.promptlint.standardNote
+                            : t.promptlint.detailedNote}
+                      </p>
+                      <span className="shrink-0 font-mono text-[11px] tabular-nums">
+                        {resolvedTiers[tab].trim().length} {t.common.chars} (
+                        {tab === 'concise'
+                          ? conciseDelta
+                          : tab === 'standard'
+                            ? standardDelta
+                            : detailedDelta}
+                        )
+                      </span>
+                    </div>
                     <div className="flex-1 rounded-lg border border-line bg-surface p-5 font-mono text-[13px] leading-[1.82] text-ink whitespace-pre-wrap break-words">
-                      {tab === 'concise' ? result.optimized_concise : result.optimized_strict}
+                      {resolvedTiers[tab]}
                     </div>
                   </div>
                 )}
@@ -925,9 +1013,9 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
                   </div>
                 )}
 
-                {tab === 'diff' && (
+                {tab === 'diff' && resolvedTiers && (
                   <div className="flex h-full flex-col gap-3">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         type="button"
                         onClick={() => setDiffTarget('concise')}
@@ -937,28 +1025,35 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
                             : 'bg-surface text-ink-secondary hover:bg-elevated'
                         }`}
                       >
-                        {t.promptlint.diffConcise} (−{conciseCut}%)
+                        {t.promptlint.diffConcise} ({conciseDelta})
                       </button>
                       <button
                         type="button"
-                        onClick={() => setDiffTarget('strict')}
+                        onClick={() => setDiffTarget('standard')}
                         className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
-                          diffTarget === 'strict'
+                          diffTarget === 'standard'
                             ? 'bg-ink text-canvas'
                             : 'bg-surface text-ink-secondary hover:bg-elevated'
                         }`}
                       >
-                        {t.promptlint.diffStrict} (−{strictCut}%)
+                        {t.promptlint.diffStandard} ({standardDelta})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDiffTarget('detailed')}
+                        className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
+                          diffTarget === 'detailed'
+                            ? 'bg-ink text-canvas'
+                            : 'bg-surface text-ink-secondary hover:bg-elevated'
+                        }`}
+                      >
+                        {t.promptlint.diffDetailed} ({detailedDelta})
                       </button>
                     </div>
                     <div className="min-h-0 flex-1 rounded-lg border border-line bg-surface p-5">
                       <DiffViewer
                         original={analyzedInput}
-                        revised={
-                          diffTarget === 'strict'
-                            ? result.optimized_strict
-                            : result.optimized_concise
-                        }
+                        revised={resolvedTiers[diffTarget]}
                         lang={lang}
                       />
                     </div>

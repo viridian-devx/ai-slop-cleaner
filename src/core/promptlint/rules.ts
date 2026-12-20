@@ -1,5 +1,6 @@
 ﻿import { detectPromptLocale } from './i18n';
 import { extractPromptSlots } from './intent';
+import { detectIoProfile } from './ioCatalog';
 import { maskProtectedSpans } from './mask';
 import type { IssueType, Locale, LocalHint, Scenario } from './types';
 
@@ -807,7 +808,8 @@ export function runLocalLint(
     }
   }
 
-  // 9. Universal missing core task slots (e.g., story without premise, travel without budget/destination)
+  // 9. Universal missing core task slots + rich I/O gap detection
+  const ioProfile = detectIoProfile(text, scenario, detectedSlots?.intent ?? 'general', promptLocale);
   if (detectedSlots) {
     for (let idx = 0; idx < detectedSlots.missingSlots.length; idx++) {
       const slot = detectedSlots.missingSlots[idx];
@@ -824,6 +826,23 @@ export function runLocalLint(
             : `补充关键要素 ${slot.placeholder.zh}`,
       });
     }
+  }
+  for (const ioNote of ioProfile.ioNotes) {
+    if (ioNote.ruleId === 'io-missing-input' && hints.some((h) => h.ruleId.startsWith('missing-slot-'))) {
+      continue;
+    }
+    if (ioNote.ruleId === 'io-structured-output' && hints.some((h) => h.ruleId === 'missing-format-global')) {
+      continue;
+    }
+    hints.push({
+      id: ioNote.ruleId,
+      ruleId: ioNote.ruleId,
+      type: ioNote.type,
+      label: ioNote.label[promptLocale],
+      quote: null,
+      reason: ioNote.reason[promptLocale],
+      suggestion: ioNote.suggestion[promptLocale],
+    });
   }
 
   // 10. Structural / numeric / JSON / language / constraint conflicts (powers Conflict Pair Card)

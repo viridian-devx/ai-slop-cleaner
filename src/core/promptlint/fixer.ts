@@ -263,6 +263,8 @@ export function getFixLabel(
   if (ruleId === 'missing-format-global') return locale === 'en' ? '+ Format' : '+ 格式';
   if (ruleId === 'missing-constraint-global') return locale === 'en' ? '+ Guard' : '+ 约束';
   if (ruleId === 'missing-audience-global') return locale === 'en' ? '+ Reader' : '+ 读者';
+  if (ruleId === 'io-missing-input') return locale === 'en' ? '+ Input' : '+ 输入占位';
+  if (ruleId === 'io-structured-output') return locale === 'en' ? '+ Output' : '+ 输出格式';
   if (ruleId.startsWith('missing-slot-')) return locale === 'en' ? '+ Slot' : '+ 要素';
   if (ruleId === 'agent-safety-global') return locale === 'en' ? '+ Safety' : '+ 防注入';
   if (ruleId === 'academic-cite-global') return locale === 'en' ? '+ Cite' : '+ 防编文献';
@@ -290,6 +292,12 @@ export function applyHintFix(
   }
   if (ruleId === 'missing-audience-global') {
     return appendUniqueLine(input, promptLocale === 'en' ? 'Audience: {{reader}}' : '读者：{{目标读者}}');
+  }
+  if (ruleId === 'io-missing-input') {
+    return appendUniqueLine(input, promptLocale === 'en' ? 'Input: {{source_text}}' : '输入材料：{{原文}}');
+  }
+  if (ruleId === 'io-structured-output') {
+    return appendUniqueLine(input, SCENARIO_FORMAT_PATCH[scenario][promptLocale]);
   }
   if (ruleId.startsWith('missing-slot-')) {
     const hintObj = runLocalLint(input, scenario, uiLocale).find((h) => h.ruleId === ruleId);

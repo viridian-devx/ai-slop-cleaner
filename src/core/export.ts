@@ -67,6 +67,14 @@ export function generatePromptLintMarkdown(
   lang: Language
 ): string {
   const cut = computeCompressionPct(original, result.optimized_concise);
+  const standardText = result.optimized_standard ?? result.optimized_strict;
+  const detailedText = result.optimized_detailed ?? standardText;
+  const ioLine =
+    result.detected_inputs?.length || result.detected_outputs?.length
+      ? lang === 'zh'
+        ? `- 识别 I/O：输入「${result.detected_inputs?.join(' / ') || '通用文本'}」 → 输出「${result.detected_outputs?.join(' / ') || '结构化回复'}」\n`
+        : `- Detected I/O: [${result.detected_inputs?.join(' / ') || 'General'}] → [${result.detected_outputs?.join(' / ') || 'Structured Reply'}]\n`
+      : '';
   const issuesMd = result.issues.length
     ? result.issues
         .map(
@@ -78,6 +86,6 @@ export function generatePromptLintMarkdown(
       ? '无明显缺陷。'
       : 'No obvious issues found.';
   return lang === 'zh'
-    ? `# AntiSlop Studio · 提示词优化报告\n\n- 场景：**${SCENARIO_LABELS.zh[scenario].label}**\n- 清晰度评分：**${result.score}/100**\n- 总评：${result.summary}\n- 字数变化：${original.trim().length} → ${result.optimized_concise.trim().length}（−${cut}%）\n\n## 去噪版\n\n${result.optimized_concise}\n\n## 轻边界版\n\n${result.optimized_strict}\n\n## 诊断问题（${result.issues.length}）\n\n${issuesMd}\n`
-    : `# AntiSlop Studio · Prompt Lint Report\n\n- Scenario: **${SCENARIO_LABELS.en[scenario].label}**\n- Clarity Score: **${result.score}/100**\n- Summary: ${result.summary}\n- Length: ${original.trim().length} → ${result.optimized_concise.trim().length} chars (−${cut}%)\n\n## De-noised\n\n${result.optimized_concise}\n\n## + Guardrails\n\n${result.optimized_strict}\n\n## Issues (${result.issues.length})\n\n${issuesMd}\n`;
+    ? `# AntiSlop Studio · 提示词优化报告\n\n- 场景：**${SCENARIO_LABELS.zh[scenario].label}**\n- 清晰度评分：**${result.score}/100**\n- 总评：${result.summary}\n${ioLine}- 字数变化（精简版）：${original.trim().length} → ${result.optimized_concise.trim().length}（−${cut}%）\n\n## 精简版\n\n${result.optimized_concise}\n\n## 普通版\n\n${standardText}\n\n## 详细版\n\n${detailedText}\n\n## 诊断问题（${result.issues.length}）\n\n${issuesMd}\n`
+    : `# AntiSlop Studio · Prompt Lint Report\n\n- Scenario: **${SCENARIO_LABELS.en[scenario].label}**\n- Clarity Score: **${result.score}/100**\n- Summary: ${result.summary}\n${ioLine}- Length (Concise): ${original.trim().length} → ${result.optimized_concise.trim().length} chars (−${cut}%)\n\n## Concise\n\n${result.optimized_concise}\n\n## Standard\n\n${standardText}\n\n## Detailed\n\n${detailedText}\n\n## Issues (${result.issues.length})\n\n${issuesMd}\n`;
 }
