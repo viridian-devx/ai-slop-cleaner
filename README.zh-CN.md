@@ -11,7 +11,7 @@
 3. **语法与表达校对（Grammar Check）**：面向**人类读者**。检查错别字、中英文标点混用、主谓搭配、语病与翻译腔，支持逐条 **采纳 / 忽略**。
 4. **提示词优化器（Prompt Lint）**：专门面向 **AI 指令**（`通用 / 代码 / Agent / 分析 / 写作 / 学术`）。诊断模糊词、冗余人设、逻辑冲突与约束缺口，保留 `{{占位符}}` 与代码块，提供原地一键修复、约束积木、「去噪版 / 轻边界 / 问题清单 / 改动对比」四栏及「打包给网页 AI」。
 
-> **零 API Key 离线可用**：三个模块均内置纯本地确定性引擎，无需联网即可体验完整功能；也可连接本地 **Ollama** 或任意 OpenAI 兼容端点（LM Studio、DeepSeek、OpenAI、Gemini、OpenRouter、硅基流动）做深度改写。Tauri 桌面版通过 Rust 原生 HTTP 代理（`reqwest` + `rustls-tls`）彻底规避 WebView CORS 限制。
+> **零 API Key 离线可用**：四个模块均内置纯本地确定性引擎，无需联网即可体验完整功能；也可连接本地 **Ollama** 或任意 OpenAI 兼容端点（LM Studio、DeepSeek、OpenAI、Gemini、OpenRouter、硅基流动）做深度改写。Tauri 桌面版通过 Rust 原生 HTTP 代理（`reqwest` + `rustls-tls`）彻底规避 WebView CORS 限制。
 
 ![AntiSlop Studio 界面预览](./docs/preview.png)
 
@@ -26,7 +26,10 @@
 - **本地统计特征引擎（`analyzer.ts`）**：兼容中英文标点、小数版本号（`v2.1`）与英文缩写（`Dr.`、`e.g.`）的安全分句，实时输出句长标准差 `σ`、变异系数 `CV`、段落对称度与连接词密度。
 - **克制编辑风 UI**：默认「纸张浅色（Warm Paper）」并配套「墨韵深色（Espresso Dark）」，采用衬线标题、等宽统计数字与单轴细分割线，告别花哨胶囊与仪表盘堆砌。
 - **12 个内置双语演示样例**：三个模块各内置中/英文 2 个样例，打开即用。
-- **实用桌面工具**：自定义规则与白名单（支持 JSON 导入导出）、多配置方案与 Ollama 自动检测、仅当前会话保留 API Key、跨模块本地历史记录（最多 60 条，可筛选/置顶）、`Ctrl/Cmd+K` 命令面板、拖放导入及 Markdown/TXT 导出。
+- **可撤销的偏移量红笔审稿视图（`redPen.ts`）**：在「去噪器」中点击红色删除线或墨绿替换词即可单处恢复 / 重新划删（纯偏移量切片，无错位风险），琥珀波浪线仅作批注，纯净正文、压缩比与事实保护条同步重算。
+- **共享事实保护条（`factGuard.ts`）**：同时挂载在「去噪器 / 降 AI 率 / 语法校对」三个人类阅读模块顶部，允许千分位逗号与空格等价，严格预警数值篡改、单位丢失与 URL 参数截断。
+- **Prompt Lint v1.2 深度区分**：冷色蓝图编译器（`data-tool="promptlint"`）与暖色红笔审稿台（`data-tool="slopclean"`）硬隔离，配备 4 项可执行度 Checklist、`↔` 冲突对抗卡（字数、跨单位时长、纯 JSON 混正文、中英文冲突、原文不变 vs 深度改写、禁举例 vs 要例子、仅据原文 vs 联网查新、禁编号 vs 变体编号、中途改口）、残缺指令封顶 `≤ 48`、`!isDirty` 双语 Demo 同步与可关闭的跨模块防误用横幅。
+- **实用桌面工具**：自定义规则与白名单（支持 JSON 导入导出）、多配置方案与 Ollama 自动检测、仅当前会话保留 API Key、跨模块本地历史记录（FIFO 上限 50 条，可筛选/置顶）、`Ctrl/Cmd+K` 命令面板、`React.lazy` 懒加载拆包（零 `>500 kB` 警告）、按模块 `AbortController` 竞态防护、拖放导入及 Markdown/TXT 导出。
 
 ---
 
@@ -35,9 +38,10 @@
 ```bash
 npm install
 npm run dev          # 启动本地预览 http://localhost:1420
-npm test             # 运行 Vitest 单元测试（11 个文件，62 条用例）
+npm test             # 运行 Layer 1 + Layer 2 测试（16 个文件，120 条用例）
+npm run test:e2e     # 运行 Layer 3 Playwright 冒烟测试（3 条，复用本机 Chrome）
 npm run lint         # TypeScript 类型检查
-npm run build        # 构建生产产物
+npm run build        # 构建生产产物（零 >500 kB chunk 警告）
 ```
 
 ### Tauri v2 桌面端构建

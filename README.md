@@ -11,7 +11,7 @@ AntiSlop Studio unifies four complementary tools behind a single editorial sideb
 3. **Grammar Check** — Proofreads spelling/typos, CJK/English punctuation & spacing, agreement errors, collocations, and awkward/Chinglish phrasing (`Strict Fix` / `With Polish`) with individual `Apply / Ignore` cards.
 4. **Prompt Lint** — Dedicated compiler for **instructions sent to AI** (`General / Code / Agent / Analysis / Writing / Academic`): flags vague words, redundant personas, logic conflicts, and missing guardrails; preserves `{{placeholders}}` & code blocks; includes one-click fixes, guardrail chips, `De-noised / + Guards / Issues / Diff` tabs, and `Copy for Web AI`.
 
-> **Works 100% offline with zero API keys** via deterministic local engines for all three modules — or connect **local Ollama** / any OpenAI-compatible endpoint (LM Studio, DeepSeek, OpenAI, Gemini, OpenRouter, SiliconFlow) for semantic rewriting. Inside Tauri desktop builds, requests route through a native Rust HTTP proxy (`reqwest` + `rustls-tls`) to avoid WebView CORS errors.
+> **Works 100% offline with zero API keys** via deterministic local engines for all four modules — or connect **local Ollama** / any OpenAI-compatible endpoint (LM Studio, DeepSeek, OpenAI, Gemini, OpenRouter, SiliconFlow) for semantic rewriting. Inside Tauri desktop builds, requests route through a native Rust HTTP proxy (`reqwest` + `rustls-tls`) to avoid WebView CORS errors.
 
 ![AntiSlop Studio Preview](./docs/preview.png)
 
@@ -27,7 +27,10 @@ AntiSlop Studio unifies four complementary tools behind a single editorial sideb
 - **Copy-Editing Precision (`Grammar Check`)**: `Strict Fix` mode leaves clean prose untouched instead of inventing edits. Toggle individual `original → corrected` cards to update the final text and Diff live.
 - **Warm Editorial UI**: Warm Paper Light (default) and Warm Espresso Dark themes with serif headings, tabular numerals, hairline split sheets, and zero visual clutter.
 - **Bilingual (`中 / EN`)**: Instant UI, rule dictionary, analyzer lexicon, demos (12 built-in: 2 ZH + 2 EN per module), and prompt switching.
-- **Desktop & Power Tools**: Custom rules (plain/regex, JSON import/export) + whitelist, saved multi-provider profiles, Ollama model auto-detection, session-only API key option, cross-module local history drawer (max 60, pinned/searchable), `Ctrl/Cmd+K` command palette, drag-and-drop file import, and Markdown/TXT exports.
+- **Interactive Offset-Based Red-Pen Markup (`redPen.ts`)**: Click red strikethroughs or sage edits in **Slop Cleaner** to restore or re-cut deterministically without offset drift; amber wavy notes stay non-destructive; cleaned text, compression ratio, and Fact Guard update live.
+- **Shared Fact Guard Bar (`factGuard.ts`)**: Mounted across **Slop Cleaner**, **Humanizer**, and **Grammar Check** — allows thousands-comma/space equivalence while flagging altered numbers, dropped units, or truncated URL query parameters.
+- **Prompt Lint v1.2 Differentiation**: Scoped blueprint compiler styling (`data-tool="promptlint"`) vs editorial red-pen styling (`data-tool="slopclean"`), 4-item executability checklist, `↔` Conflict Pair Cards (length, cross-unit duration, pure JSON + prose, language mode, verbatim vs rewrite, examples, source-only vs web, numbering, mid-prompt reversal), incomplete-task score cap (`≤ 48`), dirty-safe bilingual demo sync, and dismissible cross-intent handoff banners.
+- **Desktop & Power Tools**: Custom rules (plain/regex, JSON import/export) + whitelist, saved multi-provider profiles, Ollama model auto-detection, session-only API key option, cross-module local history drawer (FIFO cap 50, pinned/searchable), `Ctrl/Cmd+K` command palette, `React.lazy` chunk splitting (zero `>500 kB` warnings), per-module `AbortController` + race guards, drag-and-drop file import, and Markdown/TXT exports.
 
 ---
 
@@ -36,9 +39,10 @@ AntiSlop Studio unifies four complementary tools behind a single editorial sideb
 ```bash
 npm install
 npm run dev          # http://localhost:1420
-npm test             # Vitest unit tests (62 tests across 11 files)
+npm test             # Vitest Layer 1 + Layer 2 tests (120 tests across 16 files)
+npm run test:e2e     # Playwright Layer 3 smoke suite (3 tests via local Chrome)
 npm run lint         # TypeScript check (tsc --noEmit)
-npm run build        # Production web bundle
+npm run build        # Production web bundle (zero >500 kB chunk warnings)
 ```
 
 ### Tauri v2 Desktop App
