@@ -1,7 +1,7 @@
 {
   "name": "antislop-studio",
   "private": true,
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "AntiSlop Studio — local-first bilingual (EN/ZH) desktop writing & prompt suite integrating Slop Cleaner, Humanizer, Grammar Checker, and Prompt Lint.",
   "type": "module",
   "scripts": {

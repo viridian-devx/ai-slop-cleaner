@@ -1,6 +1,6 @@
 [package]
 name = "antislop-studio"
-version = "1.2.0"
+version = "1.2.1"
 description = "AntiSlop Studio — local-first bilingual (EN/ZH) desktop writing & prompt suite (Slop Cleaner, Humanizer, Grammar Checker, Prompt Lint)"
 authors = ["viridian-devx"]
 edition = "2021"
