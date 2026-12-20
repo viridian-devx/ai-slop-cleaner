@@ -54,7 +54,7 @@ npm run tauri:dev    # Native desktop window (1320×840, min 960×660)
 npm run tauri:build  # Package .msi/.exe, .dmg, .deb/.AppImage
 ```
 
-A cross-platform GitHub Actions CI & desktop release workflow template is included at [`docs/ci-and-release.yml.template`](./docs/ci-and-release.yml.template) — copy it to `.github/workflows/ci-and-release.yml` (via GitHub UI or after running `gh auth refresh -s workflow`) to build installers in the cloud.
+Cross-platform installers (Windows `.exe`/`.msi`, macOS `.dmg`, Linux `.AppImage`/`.deb`) are built automatically via GitHub Actions ([`.github/workflows/ci-and-release.yml`](./.github/workflows/ci-and-release.yml)) on `v*` tags or manual dispatch.
 
 ### Using Local Ollama
 

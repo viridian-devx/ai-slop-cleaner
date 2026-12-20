@@ -53,7 +53,7 @@ npm run tauri:dev    # 启动桌面端（默认 1320×840，最小 960×660）
 npm run tauri:build  # 打包 Windows / macOS / Linux 安装包
 ```
 
-跨平台 GitHub Actions 构建模板位于 [`docs/ci-and-release.yml.template`](./docs/ci-and-release.yml.template)；将其复制到 `.github/workflows/ci-and-release.yml`（可通过 GitHub 网页端创建，或执行 `gh auth refresh -s workflow` 后推送）即可云端自动编译三端安装包。
+三端安装包（Windows `.exe`/`.msi`、macOS `.dmg`、Linux `.AppImage`/`.deb`）通过 GitHub Actions（[`.github/workflows/ci-and-release.yml`](./.github/workflows/ci-and-release.yml)）在推送 `v*` tag 或手动触发时自动构建。
 
 ### 本地 Ollama 离线配置
 
