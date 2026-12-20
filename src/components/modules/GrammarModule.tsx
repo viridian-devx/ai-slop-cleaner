@@ -20,10 +20,12 @@ import {
   GrammarResult,
 } from '../../core/types';
 import { applyGrammarFixes } from '../../core/localGrammar';
+import { extractProtectedFacts } from '../../core/factGuard';
 import { detectLanguage } from '../../core/slopRules';
 import { downloadTextFile, generateGrammarMarkdown } from '../../core/export';
 import { useLanguage } from '../../i18n';
 import { DiffViewer } from '../DiffViewer';
+import { FactGuardBar } from '../FactGuardBar';
 import { GRAMMAR_SEV_STYLES } from '../categoryTheme';
 
 type TabId = 'text' | 'issues' | 'diff';
@@ -104,6 +106,11 @@ export const GrammarModule: React.FC<GrammarModuleProps> = ({
     }
     return editedOutput || result.corrected_text;
   }, [editedOutput, ignoredIds, result, text]);
+
+  const resultFacts = useMemo(
+    () => (result ? extractProtectedFacts(text, effectiveOut) : []),
+    [result, text, effectiveOut]
+  );
 
   const handlePaste = async () => {
     try {
@@ -334,6 +341,9 @@ export const GrammarModule: React.FC<GrammarModuleProps> = ({
                   {result.model ? ` · ${result.model}` : ''}
                 </span>
               </div>
+
+              {/* Shared Fact Guard Bar */}
+              <FactGuardBar facts={resultFacts} />
 
               {/* Tabs */}
               <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line px-6">

@@ -4,9 +4,9 @@ export const en: Messages = {
   studioName: 'AntiSlop Studio',
   studioSub: 'Editorial Writing Suite',
   nav: {
-    cleaner: { label: 'Slop Cleaner', short: 'Clean', desc: 'After AI · Red-pen cleaner' },
-    humanizer: { label: 'Humanizer', short: 'Humanize', desc: 'Break robotic rhythm & clichés' },
-    grammar: { label: 'Grammar Check', short: 'Grammar', desc: 'Spelling, punctuation & style' },
+    cleaner: { label: '01 Slop Cleaner', short: 'Clean', desc: 'Shorter (−15~−60%) · Red-pen cut' },
+    humanizer: { label: '02 Humanizer', short: 'Humanize', desc: 'Balanced (±10%) · Break cadence' },
+    grammar: { label: '03 Grammar Check', short: 'Grammar', desc: 'Final polish (±3%) · Proofread' },
     promptlint: { label: 'Prompt Lint', short: 'Prompt', desc: 'Before AI · Prompt compiler' },
   },
   sidebar: {
@@ -235,7 +235,7 @@ export const en: Messages = {
     whitelistDesc: 'Whitelisted terms are never flagged (e.g. "ecosystem" in ecology).',
     whitelistPh: 'Protected term…',
     add: 'Add',
-    aboutTitle: 'AntiSlop Studio v1.1',
+    aboutTitle: 'AntiSlop Studio v1.2',
     aboutBody: 'A local-first bilingual (EN/ZH) suite uniting prose tools for human readers (Slop Cleaner, Humanizer, Grammar Check) with Prompt Lint for AI instructions in one shared workspace.',
     disclaimerTitle: 'About heuristic scores',
     disclaimerBody: 'Slop and rhythm-risk scores are transparent local statistical heuristics (sentence variance, marker hits, connector density) designed to help you write more clearly — they are not official scores from any commercial AI detector.',
@@ -247,7 +247,7 @@ export const en: Messages = {
     empty: 'No local history yet. Run any tool to save drafts here.',
     clearAll: 'Clear',
     all: 'All',
-    localOnly: 'Local only (max 60)',
+    localOnly: 'Local only (max 50)',
   },
   palette: {
     placeholder: 'Switch tools, load demos, or run actions…',

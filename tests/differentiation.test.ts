@@ -39,12 +39,12 @@ describe('Fact Guard & PromptLint diagnostics', () => {
     const orig =
       '截至 2026 年 12 月 18 日，注册量达到 14,280 人，增长 18.4%，参见 https://example.com 与 `git reset`。';
     const good = '2026 年 12 月 18 日注册 14,280 人（+18.4%），见 https://example.com 和 `git reset`。';
-    const goodFacts = extractProtectedFacts(orig, good, 'zh');
+    const goodFacts = extractProtectedFacts(orig, good);
     expect(goodFacts.length).toBeGreaterThanOrEqual(4);
     expect(goodFacts.every((f) => f.preserved)).toBe(true);
 
     const dropped = '2026 年 12 月 18 日注册人数大幅上升。';
-    const badFacts = extractProtectedFacts(orig, dropped, 'zh');
+    const badFacts = extractProtectedFacts(orig, dropped);
     expect(badFacts.some((f) => !f.preserved && f.value.includes('18.4%'))).toBe(true);
   });
 

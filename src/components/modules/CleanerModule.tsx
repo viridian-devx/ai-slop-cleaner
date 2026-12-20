@@ -37,7 +37,10 @@ import {
 import { computeCompressionPct } from '../../core/diff';
 import { downloadTextFile, generateCleanerMarkdown } from '../../core/export';
 import { useLanguage } from '../../i18n';
-import { detectCrossIntent, extractProtectedFacts } from '../../core/intentDetector';
+import { extractProtectedFacts } from '../../core/factGuard';
+import { detectCrossIntent } from '../../core/intentDetector';
+import { buildRedPenEdits, synthesizeCleanedText } from '../../core/redPen';
+import { FactGuardBar } from '../FactGuardBar';
 import { SlopHighlight } from '../SlopHighlight';
 import { DiffViewer } from '../DiffViewer';
 import { RedPenMarkup } from '../RedPenMarkup';
@@ -104,6 +107,8 @@ export const CleanerModule: React.FC<CleanerModuleProps> = ({
   const [viewMode, setViewMode] = useState<'edit' | 'highlight'>('edit');
   const [tab, setTab] = useState<TabId>('article');
   const [markupView, setMarkupView] = useState<'redpen' | 'diff'>('redpen');
+  const [rejectedEditIds, setRejectedEditIds] = useState<Set<string>>(new Set());
+  const [dismissedIntent, setDismissedIntent] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [disabledCats, setDisabledCats] = useState<Set<SlopCategory>>(new Set());
   const [activeRange, setActiveRange] = useState<{ start: number; end: number } | null>(null);
@@ -120,19 +125,43 @@ export const CleanerModule: React.FC<CleanerModuleProps> = ({
     return { matches, score, words: countWordsSmart(text), detected };
   }, [text, lang, customRules, whitelist]);
 
-  const effectiveOut = editedOutput || result?.cleaned_text || '';
+  const baseOutput = editedOutput || result?.cleaned_text || '';
+  const redPenEdits = useMemo(
+    () =>
+      result
+        ? buildRedPenEdits(text, result.cleaned_text, result.issues, result.language ?? lang)
+        : [],
+    [result, text, lang]
+  );
+  const synthesizedOut = useMemo(
+    () =>
+      result && rejectedEditIds.size > 0
+        ? synthesizeCleanedText(text, redPenEdits, rejectedEditIds)
+        : baseOutput,
+    [result, text, redPenEdits, rejectedEditIds, baseOutput]
+  );
+  const effectiveOut = synthesizedOut;
   const compression = result ? computeCompressionPct(text, effectiveOut) : 0;
   const showMismatch = text.trim().length >= 24 && live.detected !== null && live.detected !== lang;
-  const crossIntent = useMemo(() => detectCrossIntent(text, 'cleaner'), [text]);
-  const liveFacts = useMemo(() => extractProtectedFacts(text, null, lang), [text, lang]);
+  const crossIntent = useMemo(() => {
+    const det = detectCrossIntent(text, 'cleaner');
+    if (!det || dismissedIntent === text.slice(0, 60)) return null;
+    return det;
+  }, [text, dismissedIntent]);
+  const liveFacts = useMemo(() => extractProtectedFacts(text, null), [text]);
   const resultFacts = useMemo(
-    () => (result ? extractProtectedFacts(text, effectiveOut, lang) : []),
-    [result, text, effectiveOut, lang]
+    () => (result ? extractProtectedFacts(text, effectiveOut) : []),
+    [result, text, effectiveOut]
   );
-  const missingFacts = useMemo(
-    () => resultFacts.filter((f) => !f.preserved),
-    [resultFacts]
-  );
+
+  const toggleRejectEdit = (editId: string) => {
+    setRejectedEditIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(editId)) next.delete(editId);
+      else next.add(editId);
+      return next;
+    });
+  };
 
   const handlePaste = async () => {
     try {
@@ -222,6 +251,7 @@ export const CleanerModule: React.FC<CleanerModuleProps> = ({
                     type="button"
                     onClick={() => {
                       onSelectExample(ex);
+                      setRejectedEditIds(new Set());
                       setViewMode('highlight');
                       setTab('article');
                       setMenuOpen(false);
@@ -398,13 +428,23 @@ export const CleanerModule: React.FC<CleanerModuleProps> = ({
           {crossIntent && (
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#2D5D8F]/20 bg-[#2D5D8F]/[0.06] px-6 py-2 text-[11.5px] text-[#234A74] dark:border-[#6CA6DF]/25 dark:bg-[#6CA6DF]/10 dark:text-[#9AC6F2]">
               <span>{t.cleaner.looksLikePrompt}</span>
-              <button
-                type="button"
-                onClick={() => onSendToPromptLint(text)}
-                className="shrink-0 rounded-md border border-[#2D5D8F]/30 bg-surface px-2.5 py-0.5 font-medium transition hover:bg-[#2D5D8F] hover:text-white dark:border-[#6CA6DF]/40 dark:hover:bg-[#6CA6DF] dark:hover:text-[#0e1722]"
-              >
-                {t.cleaner.switchToPromptLint}
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onSendToPromptLint(text)}
+                  className="shrink-0 rounded-md border border-[#2D5D8F]/30 bg-surface px-2.5 py-0.5 font-medium transition hover:bg-[#2D5D8F] hover:text-white dark:border-[#6CA6DF]/40 dark:hover:bg-[#6CA6DF] dark:hover:text-[#0e1722]"
+                >
+                  {t.cleaner.switchToPromptLint}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDismissedIntent(text.slice(0, 60))}
+                  aria-label="Dismiss"
+                  className="rounded px-1 text-[11px] opacity-65 hover:opacity-100"
+                >
+                  ✕
+                </button>
+              </div>
             </div>
           )}
 
@@ -461,6 +501,7 @@ export const CleanerModule: React.FC<CleanerModuleProps> = ({
                 onClick={() => {
                   if (examples[0]) {
                     onSelectExample(examples[0]);
+                    setRejectedEditIds(new Set());
                     setViewMode('highlight');
                     setTab('article');
                   }
@@ -520,42 +561,8 @@ export const CleanerModule: React.FC<CleanerModuleProps> = ({
                 </span>
               </div>
 
-              {/* Fact Guard Bar (zero accidental deletion guarantee) */}
-              {resultFacts.length > 0 && (
-                <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-line bg-elevated/35 px-6 py-2 text-[11px]">
-                  <span
-                    className={`mr-1 font-medium ${
-                      missingFacts.length === 0
-                        ? 'text-sage'
-                        : 'text-amber-700 dark:text-amber-300'
-                    }`}
-                  >
-                    {t.cleaner.factGuardTitle} ·{' '}
-                    {missingFacts.length === 0
-                      ? `✓ ${t.cleaner.factGuardAllSafe}`
-                      : `⚠ ${missingFacts.length} ${t.cleaner.factGuardMissing}`}
-                  </span>
-                  {resultFacts.slice(0, 8).map((fact, idx) => (
-                    <code
-                      key={`${fact.kind}-${idx}`}
-                      title={fact.value}
-                      className={`max-w-[140px] truncate rounded-full border px-2 py-0.5 font-mono text-[10px] ${
-                        fact.preserved
-                          ? 'border-sage/30 bg-sage-soft text-sage'
-                          : 'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-200'
-                      }`}
-                    >
-                      {fact.preserved ? '✓ ' : '! '}
-                      {fact.value}
-                    </code>
-                  ))}
-                  {resultFacts.length > 8 && (
-                    <span className="font-mono text-[10px] text-ink-muted">
-                      +{resultFacts.length - 8}
-                    </span>
-                  )}
-                </div>
-              )}
+              {/* Shared Fact Guard Bar */}
+              <FactGuardBar facts={resultFacts} />
 
               {/* Clean underline tabs */}
               <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line px-6">
@@ -616,7 +623,10 @@ export const CleanerModule: React.FC<CleanerModuleProps> = ({
                   <div className="flex h-full flex-col gap-3">
                     <textarea
                       value={effectiveOut}
-                      onChange={(e) => onChangeEdited(e.target.value)}
+                      onChange={(e) => {
+                        if (rejectedEditIds.size > 0) setRejectedEditIds(new Set());
+                        onChangeEdited(e.target.value);
+                      }}
                       spellCheck={false}
                       className="prose-editor min-h-[200px] w-full flex-1 resize-none text-ink focus:outline-none"
                     />
@@ -761,9 +771,11 @@ export const CleanerModule: React.FC<CleanerModuleProps> = ({
                       {markupView === 'redpen' ? (
                         <RedPenMarkup
                           original={text}
-                          revised={effectiveOut}
-                          issues={result.issues}
+                          edits={redPenEdits}
+                          rejectedIds={rejectedEditIds}
                           lang={result.language ?? lang}
+                          onToggleReject={toggleRejectEdit}
+                          onResetAll={() => setRejectedEditIds(new Set())}
                         />
                       ) : (
                         <div className="h-full overflow-auto rounded-xl border border-line bg-surface p-5">

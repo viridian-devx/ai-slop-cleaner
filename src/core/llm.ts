@@ -153,7 +153,8 @@ function extractMessageContent(data: ChatResponseBody): string {
 async function postChatCompletion(
   config: ApiConfig,
   messages: Array<{ role: string; content: string }>,
-  temperatureOverride?: number
+  temperatureOverride?: number,
+  signal?: AbortSignal
 ): Promise<string> {
   const endpoint = `${normalizeBaseUrl(config.baseUrl)}/chat/completions`;
   const payload = {
@@ -185,6 +186,7 @@ async function postChatCompletion(
     method: 'POST',
     headers,
     body: JSON.stringify(payload),
+    signal,
   });
 
   if (!resp.ok) {
@@ -193,6 +195,12 @@ async function postChatCompletion(
       detail = (await resp.text()).slice(0, 260);
     } catch {
       // ignore
+    }
+    if (resp.status === 401 || resp.status === 403) {
+      throw new Error(`HTTP ${resp.status} (Auth failed — verify API Key): ${detail}`);
+    }
+    if (resp.status === 429) {
+      throw new Error(`HTTP 429 (Rate limit exceeded — retry later): ${detail}`);
     }
     throw new Error(`HTTP ${resp.status}: ${detail}`);
   }
@@ -208,13 +216,18 @@ export async function runCleanerLlm(
   lang: Language,
   mode: CleanMode,
   config: ApiConfig,
-  options?: { customRules?: CustomRule[]; whitelist?: string[] }
+  options?: { customRules?: CustomRule[]; whitelist?: string[]; signal?: AbortSignal }
 ): Promise<CleanerResult> {
   const started = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  const rawContent = await postChatCompletion(config, [
-    { role: 'system', content: buildCleanerSystemPrompt(lang, mode) },
-    { role: 'user', content: buildUserPrompt(text, lang) },
-  ]);
+  const rawContent = await postChatCompletion(
+    config,
+    [
+      { role: 'system', content: buildCleanerSystemPrompt(lang, mode) },
+      { role: 'user', content: buildUserPrompt(text, lang) },
+    ],
+    undefined,
+    options?.signal
+  );
 
   const parsed = parseCleanerJson(rawContent, lang);
   // Deterministic guardrail: prevent LLM from slipping bullet lists into article modes!
@@ -261,7 +274,8 @@ export async function runHumanizerLlm(
   lang: Language,
   style: RewriteStyle,
   intensity: Intensity,
-  config: ApiConfig
+  config: ApiConfig,
+  signal?: AbortSignal
 ): Promise<RewriteResult> {
   const started = typeof performance !== 'undefined' ? performance.now() : Date.now();
   // Slightly warmer temperature helps break repetitive phrasing
@@ -272,7 +286,8 @@ export async function runHumanizerLlm(
       { role: 'system', content: buildHumanizerSystemPrompt(lang, style, intensity) },
       { role: 'user', content: buildUserPrompt(text, lang) },
     ],
-    temp
+    temp,
+    signal
   );
 
   const parsed = parseHumanizerJson(rawContent, lang);
@@ -295,7 +310,8 @@ export async function runGrammarLlm(
   text: string,
   lang: Language,
   mode: GrammarMode,
-  config: ApiConfig
+  config: ApiConfig,
+  signal?: AbortSignal
 ): Promise<GrammarResult> {
   const started = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const rawContent = await postChatCompletion(
@@ -304,7 +320,8 @@ export async function runGrammarLlm(
       { role: 'system', content: buildGrammarSystemPrompt(lang, mode) },
       { role: 'user', content: buildUserPrompt(text, lang) },
     ],
-    0.1
+    0.1,
+    signal
   );
 
   const parsed = parseGrammarJson(rawContent, lang, text);
@@ -332,7 +349,8 @@ export async function runPromptLintLlm(
   text: string,
   lang: Language,
   scenario: PromptScenario,
-  config: ApiConfig
+  config: ApiConfig,
+  signal?: AbortSignal
 ): Promise<{ result: PromptDiagnosisResult; latencyMs: number; model: string }> {
   const started = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const rawContent = await postChatCompletion(
@@ -341,7 +359,8 @@ export async function runPromptLintLlm(
       { role: 'system', content: buildPromptLintSystemPrompt(scenario, lang) },
       { role: 'user', content: buildPromptLintUserPrompt(text, scenario, lang) },
     ],
-    0.2
+    0.2,
+    signal
   );
   const result = parsePromptLintJson(rawContent, lang);
   const ended = typeof performance !== 'undefined' ? performance.now() : Date.now();

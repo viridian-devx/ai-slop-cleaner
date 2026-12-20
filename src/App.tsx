@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActiveModule,
   AppSettings,
@@ -51,14 +51,38 @@ import {
 } from './core/storage';
 import { useLanguage } from './i18n';
 import { Sidebar } from './components/Sidebar';
-import { CleanerModule } from './components/modules/CleanerModule';
-import { HumanizerModule } from './components/modules/HumanizerModule';
-import { GrammarModule } from './components/modules/GrammarModule';
-import { PromptLintModule } from './components/modules/PromptLintModule';
-import { SettingsModal } from './components/SettingsModal';
-import { HistoryDrawer } from './components/HistoryDrawer';
 import { CommandPalette } from './components/CommandPalette';
 import { Toast, ToastMessage } from './components/Toast';
+
+// Lazy-load heavy module workspaces & drawers so initial bundle stays well under 500 kB
+const CleanerModule = lazy(() =>
+  import('./components/modules/CleanerModule').then((m) => ({ default: m.CleanerModule }))
+);
+const HumanizerModule = lazy(() =>
+  import('./components/modules/HumanizerModule').then((m) => ({ default: m.HumanizerModule }))
+);
+const GrammarModule = lazy(() =>
+  import('./components/modules/GrammarModule').then((m) => ({ default: m.GrammarModule }))
+);
+const PromptLintModule = lazy(() =>
+  import('./components/modules/PromptLintModule').then((m) => ({ default: m.PromptLintModule }))
+);
+const SettingsModal = lazy(() =>
+  import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal }))
+);
+const HistoryDrawer = lazy(() =>
+  import('./components/HistoryDrawer').then((m) => ({ default: m.HistoryDrawer }))
+);
+
+export const MAX_HISTORY_ITEMS = 50;
+
+function WorkspaceFallback() {
+  return (
+    <div className="flex h-full w-full items-center justify-center bg-canvas text-[12px] text-ink-muted">
+      Loading workspace…
+    </div>
+  );
+}
 
 export default function App() {
   const { lang, setLang, toggleLang, t } = useLanguage();
@@ -66,7 +90,9 @@ export default function App() {
   const [activeModule, setActiveModule] = useState<ActiveModule>('cleaner');
   const [theme, setTheme] = useState<Theme>(loadTheme);
   const [settings, setSettings] = useState<AppSettings>(loadSettings);
-  const [history, setHistory] = useState<HistoryEntry[]>(loadHistory);
+  const [history, setHistory] = useState<HistoryEntry[]>(() =>
+    loadHistory().slice(0, MAX_HISTORY_ITEMS)
+  );
 
   // Module 1: Cleaner state (default mode = 'article' so prose stays coherent!)
   const [clText, setClText] = useState('');
@@ -95,7 +121,7 @@ export default function App() {
   const [grRunning, setGrRunning] = useState(false);
   const [grFallback, setGrFallback] = useState<string | null>(null);
 
-  // Module 4: Prompt Lint state
+  // Module 4: Prompt Lint state (with dirty-safe bilingual demo sync!)
   const [plText, setPlText] = useState('');
   const [plScenario, setPlScenario] = useState<PromptScenario>('general');
   const [plResult, setPlResult] = useState<PromptDiagnosisResult | null>(null);
@@ -104,6 +130,8 @@ export default function App() {
   const [plModel, setPlModel] = useState<string | undefined>(undefined);
   const [plRunning, setPlRunning] = useState(false);
   const [plFallback, setPlFallback] = useState<string | null>(null);
+  const [plDemoId, setPlDemoId] = useState<string | null>(null);
+  const [plDirty, setPlDirty] = useState(false);
 
   // Overlays
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -111,6 +139,36 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
+
+  // Per-module AbortController & monotonic requestId guards against async race conditions
+  const reqIdRef = useRef({ cleaner: 0, humanizer: 0, grammar: 0, promptlint: 0 });
+  const abortRefs = useRef<Partial<Record<ActiveModule, AbortController>>>({});
+
+  const beginRequest = (mod: ActiveModule) => {
+    abortRefs.current[mod]?.abort();
+    const controller = new AbortController();
+    abortRefs.current[mod] = controller;
+    reqIdRef.current[mod] += 1;
+    return { id: reqIdRef.current[mod], signal: controller.signal };
+  };
+
+  useEffect(() => {
+    return () => {
+      Object.values(abortRefs.current).forEach((c) => c?.abort());
+    };
+  }, []);
+
+  // Sync PromptLint demo language ONLY when user hasn't edited it
+  useEffect(() => {
+    if (!plDirty && plDemoId) {
+      const ex = EXAMPLE_PROMPTS.find((e) => e.id === plDemoId);
+      if (ex) {
+        setPlText(ex.input[lang]);
+        setPlAnalyzed(ex.input[lang]);
+        setPlResult(ex.result[lang]);
+      }
+    }
+  }, [lang, plDemoId, plDirty]);
 
   const activeProfile =
     settings.profiles.find((p) => p.id === settings.activeProfileId) ?? settings.profiles[0];
@@ -140,7 +198,7 @@ export default function App() {
   }, [history]);
 
   const pushHistory = useCallback((entry: HistoryEntry) => {
-    setHistory((prev) => [entry, ...prev].slice(0, 60));
+    setHistory((prev) => [entry, ...prev].slice(0, MAX_HISTORY_ITEMS));
   }, []);
 
   const shouldTryLlm = settings.engineMode === 'llm' || (settings.engineMode === 'auto' && llmConfigured);
@@ -151,6 +209,7 @@ export default function App() {
       notify(t.toast.noText, 'warning');
       return;
     }
+    const { id, signal } = beginRequest('cleaner');
     setClRunning(true);
     setClFallback(null);
     setClIgnored(new Set());
@@ -161,7 +220,9 @@ export default function App() {
         finalRes = await runCleanerLlm(clText, lang, clMode, activeProfile.config, {
           customRules: settings.customRules,
           whitelist: settings.whitelist,
+          signal,
         });
+        if (reqIdRef.current.cleaner !== id) return;
         setClResult(finalRes);
         setClEdited(finalRes.cleaned_text);
         pushHistory({
@@ -178,11 +239,13 @@ export default function App() {
         setClRunning(false);
         return;
       } catch (err) {
+        if (signal.aborted || reqIdRef.current.cleaner !== id) return;
         setClFallback(err instanceof Error ? err.message : String(err));
         notify(t.toast.llmFallback, 'warning');
       }
     }
 
+    if (reqIdRef.current.cleaner !== id) return;
     const effectiveLang = clText.trim().length >= 20 ? detectLanguage(clText) : lang;
     finalRes = runLocalCleaner(clText, effectiveLang, {
       mode: clMode,
@@ -211,13 +274,15 @@ export default function App() {
       notify(t.toast.noText, 'warning');
       return;
     }
+    const { id, signal } = beginRequest('humanizer');
     setHmRunning(true);
     setHmFallback(null);
     let finalRes: RewriteResult;
 
     if (shouldTryLlm) {
       try {
-        finalRes = await runHumanizerLlm(hmText, lang, hmStyle, hmIntensity, activeProfile.config);
+        finalRes = await runHumanizerLlm(hmText, lang, hmStyle, hmIntensity, activeProfile.config, signal);
+        if (reqIdRef.current.humanizer !== id) return;
         setHmResult(finalRes);
         setHmEdited(finalRes.rewritten_text);
         pushHistory({
@@ -234,11 +299,13 @@ export default function App() {
         setHmRunning(false);
         return;
       } catch (err) {
+        if (signal.aborted || reqIdRef.current.humanizer !== id) return;
         setHmFallback(err instanceof Error ? err.message : String(err));
         notify(t.toast.llmFallback, 'warning');
       }
     }
 
+    if (reqIdRef.current.humanizer !== id) return;
     const effectiveLang = hmText.trim().length >= 20 ? detectLanguage(hmText) : lang;
     finalRes = runLocalHumanizer(hmText, effectiveLang, hmStyle, hmIntensity);
     setHmResult(finalRes);
@@ -263,6 +330,7 @@ export default function App() {
       notify(t.toast.noText, 'warning');
       return;
     }
+    const { id, signal } = beginRequest('grammar');
     setGrRunning(true);
     setGrFallback(null);
     setGrIgnored(new Set());
@@ -270,7 +338,8 @@ export default function App() {
 
     if (shouldTryLlm) {
       try {
-        finalRes = await runGrammarLlm(grText, lang, grMode, activeProfile.config);
+        finalRes = await runGrammarLlm(grText, lang, grMode, activeProfile.config, signal);
+        if (reqIdRef.current.grammar !== id) return;
         setGrResult(finalRes);
         setGrEdited(finalRes.corrected_text);
         pushHistory({
@@ -287,11 +356,13 @@ export default function App() {
         setGrRunning(false);
         return;
       } catch (err) {
+        if (signal.aborted || reqIdRef.current.grammar !== id) return;
         setGrFallback(err instanceof Error ? err.message : String(err));
         notify(t.toast.llmFallback, 'warning');
       }
     }
 
+    if (reqIdRef.current.grammar !== id) return;
     const effectiveLang = grText.trim().length >= 20 ? detectLanguage(grText) : lang;
     finalRes = runLocalGrammar(grText, effectiveLang, grMode);
     setGrResult(finalRes);
@@ -316,6 +387,7 @@ export default function App() {
       notify(t.toast.noText, 'warning');
       return;
     }
+    const { id, signal } = beginRequest('promptlint');
     setPlRunning(true);
     setPlFallback(null);
     const trimmed = plText.trim();
@@ -323,11 +395,13 @@ export default function App() {
 
     if (shouldTryLlm) {
       try {
-        const resp = await runPromptLintLlm(trimmed, effectiveLang, plScenario, activeProfile.config);
+        const resp = await runPromptLintLlm(trimmed, effectiveLang, plScenario, activeProfile.config, signal);
+        if (reqIdRef.current.promptlint !== id) return;
         setPlResult(resp.result);
         setPlAnalyzed(trimmed);
         setPlEngine('llm');
         setPlModel(resp.model);
+        setPlDirty(true);
         pushHistory({
           id: `h-${Date.now()}`,
           module: 'promptlint',
@@ -343,16 +417,19 @@ export default function App() {
         setPlRunning(false);
         return;
       } catch (err) {
+        if (signal.aborted || reqIdRef.current.promptlint !== id) return;
         setPlFallback(err instanceof Error ? err.message : String(err));
         notify(t.toast.llmFallback, 'warning');
       }
     }
 
+    if (reqIdRef.current.promptlint !== id) return;
     const localRes = runLocalDiagnosis(trimmed, plScenario, effectiveLang);
     setPlResult(localRes);
     setPlAnalyzed(trimmed);
     setPlEngine('local');
     setPlModel(undefined);
+    setPlDirty(true);
     pushHistory({
       id: `h-${Date.now()}`,
       module: 'promptlint',
@@ -368,7 +445,7 @@ export default function App() {
     setPlRunning(false);
   }, [activeProfile.config, lang, notify, plScenario, plText, pushHistory, shouldTryLlm, t.toast.llmFallback, t.toast.noText]);
 
-  // Global keyboard shortcuts
+  // Global keyboard shortcuts (scoped strictly to the active module)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -391,11 +468,12 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [activeModule, paletteOpen, runCleaner, runGrammar, runHumanizer, runPromptLint, settingsOpen]);
 
-  // Cross-module pipeline handoffs
+  // Cross-module pipeline handoffs (clearing stale old results in target module)
   const sendToCleaner = (value: string) => {
     setClText(value);
     setClResult(null);
     setClEdited('');
+    setClIgnored(new Set());
     setActiveModule('cleaner');
     notify(t.toast.handedOff, 'info');
   };
@@ -421,6 +499,8 @@ export default function App() {
     setPlEngine(null);
     setPlModel(undefined);
     setPlFallback(null);
+    setPlDemoId(null);
+    setPlDirty(true);
     setActiveModule('promptlint');
     notify(t.toast.handedOff, 'info');
   };
@@ -470,219 +550,239 @@ export default function App() {
       />
 
       <main className="min-w-0 flex-1 overflow-hidden">
-        {activeModule === 'cleaner' && (
-          <CleanerModule
-            text={clText}
-            mode={clMode}
-            engineMode={settings.engineMode}
-            result={clResult}
-            editedOutput={clEdited}
-            ignoredIds={clIgnored}
-            isRunning={clRunning}
-            fallbackError={clFallback}
-            examples={cleanerExamples}
-            customRules={settings.customRules}
-            whitelist={settings.whitelist}
-            onChangeText={setClText}
-            onChangeMode={setClMode}
-            onChangeEngine={handleEngineChange}
-            onChangeEdited={setClEdited}
-            onToggleIgnore={toggleCleanerIgnore}
-            onSelectExample={(ex: CleanerExample) => {
-              setClText(ex.input);
-              setClMode(ex.mode);
-              setClResult(ex.result);
-              setClEdited(ex.result.cleaned_text);
-              setClIgnored(new Set());
-              setClFallback(null);
-            }}
-            onRun={() => void runCleaner()}
-            onClear={() => {
-              setClText('');
-              setClResult(null);
-              setClEdited('');
-              setClFallback(null);
-              setClIgnored(new Set());
-            }}
-            onSendToHumanizer={sendToHumanizer}
-            onSendToGrammar={sendToGrammar}
-            onSendToPromptLint={sendToPromptLint}
-            onSwitchLanguage={(next: Language) => setLang(next)}
-            onOpenSettings={() => setSettingsOpen(true)}
-            onNotify={notify}
-          />
-        )}
+        <Suspense fallback={<WorkspaceFallback />}>
+          {activeModule === 'cleaner' && (
+            <CleanerModule
+              text={clText}
+              mode={clMode}
+              engineMode={settings.engineMode}
+              result={clResult}
+              editedOutput={clEdited}
+              ignoredIds={clIgnored}
+              isRunning={clRunning}
+              fallbackError={clFallback}
+              examples={cleanerExamples}
+              customRules={settings.customRules}
+              whitelist={settings.whitelist}
+              onChangeText={setClText}
+              onChangeMode={setClMode}
+              onChangeEngine={handleEngineChange}
+              onChangeEdited={setClEdited}
+              onToggleIgnore={toggleCleanerIgnore}
+              onSelectExample={(ex: CleanerExample) => {
+                setClText(ex.input);
+                setClMode(ex.mode);
+                setClResult(ex.result);
+                setClEdited(ex.result.cleaned_text);
+                setClIgnored(new Set());
+                setClFallback(null);
+              }}
+              onRun={() => void runCleaner()}
+              onClear={() => {
+                setClText('');
+                setClResult(null);
+                setClEdited('');
+                setClFallback(null);
+                setClIgnored(new Set());
+              }}
+              onSendToHumanizer={sendToHumanizer}
+              onSendToGrammar={sendToGrammar}
+              onSendToPromptLint={sendToPromptLint}
+              onSwitchLanguage={(next: Language) => setLang(next)}
+              onOpenSettings={() => setSettingsOpen(true)}
+              onNotify={notify}
+            />
+          )}
 
-        {activeModule === 'humanizer' && (
-          <HumanizerModule
-            text={hmText}
-            style={hmStyle}
-            intensity={hmIntensity}
-            engineMode={settings.engineMode}
-            result={hmResult}
-            editedOutput={hmEdited}
-            isRunning={hmRunning}
-            fallbackError={hmFallback}
-            examples={humanizerExamples}
-            onChangeText={setHmText}
-            onChangeStyle={setHmStyle}
-            onChangeIntensity={setHmIntensity}
-            onChangeEngine={handleEngineChange}
-            onChangeEdited={setHmEdited}
-            onSelectExample={(ex: HumanizerExample) => {
-              setHmText(ex.input);
-              setHmStyle(ex.style);
-              setHmResult(ex.result);
-              setHmEdited(ex.result.rewritten_text);
-              setHmFallback(null);
-            }}
-            onRun={() => void runHumanizer()}
-            onClear={() => {
-              setHmText('');
-              setHmResult(null);
-              setHmEdited('');
-              setHmFallback(null);
-            }}
-            onSendToGrammar={sendToGrammar}
-            onSendToCleaner={sendToCleaner}
-            onSwitchLanguage={(next: Language) => setLang(next)}
-            onNotify={notify}
-          />
-        )}
+          {activeModule === 'humanizer' && (
+            <HumanizerModule
+              text={hmText}
+              style={hmStyle}
+              intensity={hmIntensity}
+              engineMode={settings.engineMode}
+              result={hmResult}
+              editedOutput={hmEdited}
+              isRunning={hmRunning}
+              fallbackError={hmFallback}
+              examples={humanizerExamples}
+              onChangeText={setHmText}
+              onChangeStyle={setHmStyle}
+              onChangeIntensity={setHmIntensity}
+              onChangeEngine={handleEngineChange}
+              onChangeEdited={setHmEdited}
+              onSelectExample={(ex: HumanizerExample) => {
+                setHmText(ex.input);
+                setHmStyle(ex.style);
+                setHmResult(ex.result);
+                setHmEdited(ex.result.rewritten_text);
+                setHmFallback(null);
+              }}
+              onRun={() => void runHumanizer()}
+              onClear={() => {
+                setHmText('');
+                setHmResult(null);
+                setHmEdited('');
+                setHmFallback(null);
+              }}
+              onSendToGrammar={sendToGrammar}
+              onSendToCleaner={sendToCleaner}
+              onSwitchLanguage={(next: Language) => setLang(next)}
+              onNotify={notify}
+            />
+          )}
 
-        {activeModule === 'grammar' && (
-          <GrammarModule
-            text={grText}
-            mode={grMode}
-            engineMode={settings.engineMode}
-            result={grResult}
-            editedOutput={grEdited}
-            ignoredIds={grIgnored}
-            isRunning={grRunning}
-            fallbackError={grFallback}
-            examples={grammarExamples}
-            onChangeText={setGrText}
-            onChangeMode={setGrMode}
-            onChangeEngine={handleEngineChange}
-            onChangeEdited={setGrEdited}
-            onToggleIgnore={toggleGrammarIgnore}
-            onSelectExample={(ex: GrammarExample) => {
-              setGrText(ex.input);
-              setGrMode(ex.mode);
-              setGrResult(ex.result);
-              setGrEdited(ex.result.corrected_text);
-              setGrIgnored(new Set());
-              setGrFallback(null);
-            }}
-            onRun={() => void runGrammar()}
-            onClear={() => {
-              setGrText('');
-              setGrResult(null);
-              setGrEdited('');
-              setGrFallback(null);
-              setGrIgnored(new Set());
-            }}
-            onSendToHumanizer={sendToHumanizer}
-            onSendToCleaner={sendToCleaner}
-            onSwitchLanguage={(next: Language) => setLang(next)}
-            onNotify={notify}
-          />
-        )}
+          {activeModule === 'grammar' && (
+            <GrammarModule
+              text={grText}
+              mode={grMode}
+              engineMode={settings.engineMode}
+              result={grResult}
+              editedOutput={grEdited}
+              ignoredIds={grIgnored}
+              isRunning={grRunning}
+              fallbackError={grFallback}
+              examples={grammarExamples}
+              onChangeText={setGrText}
+              onChangeMode={setGrMode}
+              onChangeEngine={handleEngineChange}
+              onChangeEdited={setGrEdited}
+              onToggleIgnore={toggleGrammarIgnore}
+              onSelectExample={(ex: GrammarExample) => {
+                setGrText(ex.input);
+                setGrMode(ex.mode);
+                setGrResult(ex.result);
+                setGrEdited(ex.result.corrected_text);
+                setGrIgnored(new Set());
+                setGrFallback(null);
+              }}
+              onRun={() => void runGrammar()}
+              onClear={() => {
+                setGrText('');
+                setGrResult(null);
+                setGrEdited('');
+                setGrFallback(null);
+                setGrIgnored(new Set());
+              }}
+              onSendToHumanizer={sendToHumanizer}
+              onSendToCleaner={sendToCleaner}
+              onSwitchLanguage={(next: Language) => setLang(next)}
+              onNotify={notify}
+            />
+          )}
 
-        {activeModule === 'promptlint' && (
-          <PromptLintModule
-            text={plText}
-            scenario={plScenario}
-            engineMode={settings.engineMode}
-            result={plResult}
-            analyzedInput={plAnalyzed}
-            engineLabel={plEngine}
-            modelName={plModel}
-            isRunning={plRunning}
-            fallbackError={plFallback}
-            examples={EXAMPLE_PROMPTS}
-            onChangeText={setPlText}
-            onChangeScenario={setPlScenario}
-            onChangeEngine={handleEngineChange}
-            onApplyLocalUpdate={(nextText, nextResult, prevInput) => {
-              setPlText(nextText);
-              setPlAnalyzed(prevInput);
-              setPlResult(nextResult);
-              setPlEngine('local');
-              setPlModel(undefined);
-            }}
-            onSelectExample={(ex: ExamplePrompt) => {
-              setPlText(ex.input[lang]);
-              setPlAnalyzed(ex.input[lang]);
-              setPlScenario(ex.scenario);
-              setPlResult(ex.result[lang]);
-              setPlEngine('demo');
-              setPlModel(undefined);
-              setPlFallback(null);
-            }}
-            onRun={() => void runPromptLint()}
-            onClear={() => {
-              setPlText('');
-              setPlAnalyzed('');
-              setPlResult(null);
-              setPlEngine(null);
-              setPlModel(undefined);
-              setPlFallback(null);
-            }}
-            onSendToCleaner={sendToCleaner}
-            onSwitchLanguage={(next: Language) => setLang(next)}
-            onNotify={notify}
-          />
-        )}
+          {activeModule === 'promptlint' && (
+            <PromptLintModule
+              text={plText}
+              scenario={plScenario}
+              engineMode={settings.engineMode}
+              result={plResult}
+              analyzedInput={plAnalyzed}
+              engineLabel={plEngine}
+              modelName={plModel}
+              isRunning={plRunning}
+              fallbackError={plFallback}
+              examples={EXAMPLE_PROMPTS}
+              onChangeText={(next) => {
+                setPlText(next);
+                setPlDirty(true);
+              }}
+              onChangeScenario={setPlScenario}
+              onChangeEngine={handleEngineChange}
+              onApplyLocalUpdate={(nextText, nextResult, prevInput) => {
+                setPlText(nextText);
+                setPlAnalyzed(prevInput);
+                setPlResult(nextResult);
+                setPlEngine('local');
+                setPlModel(undefined);
+                setPlDirty(true);
+              }}
+              onSelectExample={(ex: ExamplePrompt) => {
+                setPlText(ex.input[lang]);
+                setPlAnalyzed(ex.input[lang]);
+                setPlScenario(ex.scenario);
+                setPlResult(ex.result[lang]);
+                setPlEngine('demo');
+                setPlModel(undefined);
+                setPlFallback(null);
+                setPlDemoId(ex.id);
+                setPlDirty(false);
+              }}
+              onRun={() => void runPromptLint()}
+              onClear={() => {
+                setPlText('');
+                setPlAnalyzed('');
+                setPlResult(null);
+                setPlEngine(null);
+                setPlModel(undefined);
+                setPlFallback(null);
+                setPlDemoId(null);
+                setPlDirty(false);
+              }}
+              onSendToCleaner={sendToCleaner}
+              onSwitchLanguage={(next: Language) => setLang(next)}
+              onNotify={notify}
+            />
+          )}
+        </Suspense>
       </main>
 
-      <SettingsModal
-        open={settingsOpen}
-        settings={settings}
-        onSave={(next) => {
-          setSettings(next);
-          notify(t.toast.saved, 'success');
-        }}
-        onClose={() => setSettingsOpen(false)}
-        onNotify={notify}
-      />
+      {settingsOpen && (
+        <Suspense fallback={null}>
+          <SettingsModal
+            open={settingsOpen}
+            settings={settings}
+            onSave={(next) => {
+              setSettings(next);
+              notify(t.toast.saved, 'success');
+            }}
+            onClose={() => setSettingsOpen(false)}
+            onNotify={notify}
+          />
+        </Suspense>
+      )}
 
-      <HistoryDrawer
-        open={historyOpen}
-        entries={history}
-        onClose={() => setHistoryOpen(false)}
-        onLoad={(entry) => {
-          setActiveModule(entry.module);
-          if (entry.module === 'cleaner' && entry.cleanerResult) {
-            setClText(entry.inputText);
-            setClResult(entry.cleanerResult);
-            setClEdited(entry.cleanerResult.cleaned_text);
-          } else if (entry.module === 'humanizer' && entry.humanizerResult) {
-            setHmText(entry.inputText);
-            setHmResult(entry.humanizerResult);
-            setHmEdited(entry.humanizerResult.rewritten_text);
-          } else if (entry.module === 'grammar' && entry.grammarResult) {
-            setGrText(entry.inputText);
-            setGrResult(entry.grammarResult);
-            setGrEdited(entry.grammarResult.corrected_text);
-          } else if (entry.module === 'promptlint' && entry.promptResult) {
-            setPlText(entry.inputText);
-            setPlAnalyzed(entry.inputText);
-            setPlScenario(entry.promptScenario ?? 'general');
-            setPlResult(entry.promptResult);
-            setPlEngine(entry.engine);
-            setPlModel(undefined);
-          }
-        }}
-        onTogglePin={(id) =>
-          setHistory((prev) => prev.map((e) => (e.id === id ? { ...e, pinned: !e.pinned } : e)))
-        }
-        onDelete={(id) => setHistory((prev) => prev.filter((e) => e.id !== id))}
-        onClearAll={() => {
-          setHistory([]);
-          notify(t.toast.cleared, 'info');
-        }}
-      />
+      {historyOpen && (
+        <Suspense fallback={null}>
+          <HistoryDrawer
+            open={historyOpen}
+            entries={history}
+            onClose={() => setHistoryOpen(false)}
+            onLoad={(entry) => {
+              setActiveModule(entry.module);
+              if (entry.module === 'cleaner' && entry.cleanerResult) {
+                setClText(entry.inputText);
+                setClResult(entry.cleanerResult);
+                setClEdited(entry.cleanerResult.cleaned_text);
+              } else if (entry.module === 'humanizer' && entry.humanizerResult) {
+                setHmText(entry.inputText);
+                setHmResult(entry.humanizerResult);
+                setHmEdited(entry.humanizerResult.rewritten_text);
+              } else if (entry.module === 'grammar' && entry.grammarResult) {
+                setGrText(entry.inputText);
+                setGrResult(entry.grammarResult);
+                setGrEdited(entry.grammarResult.corrected_text);
+              } else if (entry.module === 'promptlint' && entry.promptResult) {
+                setPlText(entry.inputText);
+                setPlAnalyzed(entry.inputText);
+                setPlScenario(entry.promptScenario ?? 'general');
+                setPlResult(entry.promptResult);
+                setPlEngine(entry.engine);
+                setPlModel(undefined);
+                setPlDemoId(null);
+                setPlDirty(true);
+              }
+            }}
+            onTogglePin={(id) =>
+              setHistory((prev) => prev.map((e) => (e.id === id ? { ...e, pinned: !e.pinned } : e)))
+            }
+            onDelete={(id) => setHistory((prev) => prev.filter((e) => e.id !== id))}
+            onClearAll={() => {
+              setHistory([]);
+              notify(t.toast.cleared, 'info');
+            }}
+          />
+        </Suspense>
+      )}
 
       <CommandPalette
         open={paletteOpen}

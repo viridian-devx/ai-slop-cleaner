@@ -133,6 +133,7 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
   const [diffTarget, setDiffTarget] = useState<'concise' | 'strict'>('concise');
   const [filterType, setFilterType] = useState<'all' | IssueType>('all');
   const [guardsOpen, setGuardsOpen] = useState(false);
+  const [dismissedIntent, setDismissedIntent] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -148,7 +149,11 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
     [text, lang]
   );
   const showMismatch = text.trim().length >= 24 && detectedLang !== null && detectedLang !== lang;
-  const crossIntent = useMemo(() => detectCrossIntent(text, 'promptlint'), [text]);
+  const crossIntent = useMemo(() => {
+    const det = detectCrossIntent(text, 'promptlint');
+    if (!det || dismissedIntent === text.slice(0, 60)) return null;
+    return det;
+  }, [text, dismissedIntent]);
   const conflictCount = useMemo(() => countConflictHints(liveHints), [liveHints]);
   const syntaxWarnCount = useMemo(() => countSyntaxWarnings(text), [text]);
   const checklist = useMemo(
@@ -470,13 +475,23 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
           {crossIntent && (
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-accent/20 bg-accent-soft px-6 py-2 text-[11.5px] text-accent">
               <span>{t.promptlint.looksLikeProse}</span>
-              <button
-                type="button"
-                onClick={() => onSendToCleaner(text)}
-                className="shrink-0 rounded-md border border-accent/35 bg-surface px-2.5 py-0.5 font-medium transition hover:bg-accent hover:text-white"
-              >
-                {t.promptlint.switchToCleaner}
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onSendToCleaner(text)}
+                  className="shrink-0 rounded-md border border-accent/35 bg-surface px-2.5 py-0.5 font-medium transition hover:bg-accent hover:text-white"
+                >
+                  {t.promptlint.switchToCleaner}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDismissedIntent(text.slice(0, 60))}
+                  aria-label="Dismiss"
+                  className="rounded px-1 text-[11px] opacity-65 hover:opacity-100"
+                >
+                  ✕
+                </button>
+              </div>
             </div>
           )}
 

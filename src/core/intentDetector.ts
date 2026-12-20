@@ -1,5 +1,3 @@
-import type { Language } from './types';
-
 export interface CrossIntentSuggestion {
   target: 'promptlint' | 'cleaner';
   reasonKey: 'looksLikePrompt' | 'looksLikeProse';
@@ -83,71 +81,4 @@ export function detectCrossIntent(
   return null;
 }
 
-export interface ProtectedFact {
-  value: string;
-  kind: 'number' | 'date' | 'url' | 'code';
-  preserved: boolean;
-}
-
-function pushUnique(
-  out: ProtectedFact[],
-  seen: Set<string>,
-  value: string,
-  kind: ProtectedFact['kind'],
-  revised: string | null
-) {
-  const clean = value.trim();
-  if (!clean) return;
-  const key = `${kind}:${clean}`;
-  if (seen.has(key)) return;
-  seen.add(key);
-  out.push({
-    value: clean,
-    kind,
-    preserved: revised === null ? true : revised.includes(clean),
-  });
-}
-
-/**
- * Extracts key verifiable facts (URLs, inline code, dates, percentages, currency, metrics)
- * and verifies whether each survives intact inside the cleaned prose.
- */
-export function extractProtectedFacts(
-  original: string,
-  revised: string | null = null,
-  _lang: Language = 'zh'
-): ProtectedFact[] {
-  const out: ProtectedFact[] = [];
-  const seen = new Set<string>();
-
-  // 1. URLs (display truncated safely in UI, keep raw value for exact matching)
-  const urls = original.match(/https?:\/\/[^\s<>"')）\]]+/gi) ?? [];
-  for (const u of urls) pushUnique(out, seen, u, 'url', revised);
-
-  // 2. Inline code spans (short technical commands/identifiers)
-  const codes = original.match(/`[^`\n]{2,40}`/g) ?? [];
-  for (const c of codes) pushUnique(out, seen, c, 'code', revised);
-
-  // 3. Explicit dates (ZH & EN)
-  const dates =
-    original.match(
-      /(?:\d{4}\s*年\s*)?\d{1,2}\s*月\s*\d{1,2}\s*[日号]|\d{4}\/\d{1,2}\/\d{1,2}|(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2}(?:,\s*\d{4})?/gi
-    ) ?? [];
-  for (const d of dates) pushUnique(out, seen, d, 'date', revised);
-
-  // 4. Key numbers, currency, percentages, latency/size units (ignore single digits)
-  const maskedForNums = original
-    .replace(/```[\s\S]*?(?:```|$)/g, ' ')
-    .replace(/`[^`\n]+`/g, ' ')
-    .replace(/https?:\/\/[^\s<>"')）\]]+/gi, ' ');
-  const nums =
-    maskedForNums.match(
-      /(?:[$¥€£#]\s?\d+(?:[.,]\d+)?%?|\d+(?:[.,]\d+)?\s?(?:%|℃|dB|ms|MB|GB|KB|M|k|K|万|亿|千|元|块|人|小时|分钟|个百分点|个工作日))/g
-    ) ?? [];
-  for (const n of nums) {
-    if (seen.size >= 14) break;
-    pushUnique(out, seen, n, 'number', revised);
-  }
-
-  return out.slice(0, 14);
-}
+export { extractProtectedFacts, type FactKind, type ProtectedFact } from './factGuard';

@@ -817,6 +817,71 @@ export function runLocalLint(
     }
   }
 
+  // 10. Structural / numeric / JSON / language conflicts (powers Conflict Pair Card)
+  const conflictScan = maskProtectedSpans(text);
+  // 10a. Numeric length contradiction (e.g. 不超过100字 vs 至少写够300字)
+  const maxLenMatch = conflictScan.match(/(?:不超过|最多|≤|<=|under|at most|max(?:imum)?)\s*(\d{2,5})\s*(?:字|words?|chars?)/i);
+  const minLenMatch = conflictScan.match(/(?:至少(?:得?写够)?|不少于|≥|>=|at least|minimum|min)\s*(\d{2,5})\s*(?:字|words?|chars?)/i);
+  if (maxLenMatch && minLenMatch && Number(maxLenMatch[1]) < Number(minLenMatch[1])) {
+    hints.push({
+      id: 'conflict-numeric-range',
+      ruleId: 'conflict-numeric-range',
+      type: 'conflict',
+      label: `${maxLenMatch[1]} vs ${minLenMatch[1]}`,
+      quote: `${maxLenMatch[0].trim()} vs ${minLenMatch[0].trim()}`,
+      reason:
+        promptLocale === 'en'
+          ? 'Minimum length exceeds maximum length — impossible to satisfy.'
+          : '字数下限高于上限，模型无法同时满足。',
+      suggestion:
+        promptLocale === 'en'
+          ? 'Keep a single clear length range or cap.'
+          : '统一为单一字数区间或上限。',
+    });
+  }
+
+  // 10b. Pure JSON vs prose explanation outside JSON
+  const pureJsonMatch = conflictScan.match(/(?:只输出|仅输出|纯)\s*(?:合法\s*)?JSON|output only\s+json|return only\s+json/i);
+  const extraProseMatch = conflictScan.match(/(?:在\s*JSON\s*外面|额外|顺便).*?(?:详细)?解释|explain (?:outside|around) the json/i);
+  if (pureJsonMatch && extraProseMatch) {
+    hints.push({
+      id: 'conflict-json-prose',
+      ruleId: 'conflict-json-prose',
+      type: 'conflict',
+      label: promptLocale === 'en' ? 'JSON vs prose' : '纯 JSON vs 解释',
+      quote: `${pureJsonMatch[0].trim()} vs ${extraProseMatch[0].trim()}`,
+      reason:
+        promptLocale === 'en'
+          ? 'Demanding pure JSON while asking for explanations outside breaks parsing.'
+          : '同时要求“纯 JSON”与“JSON 外解释”，会导致下游解析失败。',
+      suggestion:
+        promptLocale === 'en'
+          ? 'Put explanations inside a JSON field like `"reason"`.'
+          : '把解释放进 JSON 字段（如 `"reason"`），或取消纯 JSON 限制。',
+    });
+  }
+
+  // 10c. Output language contradiction (ZH vs EN)
+  const zhOnly = conflictScan.match(/(?:用|以)中文回答|全中文|strictly in chinese|only in chinese/i);
+  const enOnly = conflictScan.match(/(?:正文|回答)?(?:必须)?全英文(?:输出)?|strictly in english|only in english/i);
+  if (zhOnly && enOnly) {
+    hints.push({
+      id: 'conflict-language-mode',
+      ruleId: 'conflict-language-mode',
+      type: 'conflict',
+      label: promptLocale === 'en' ? 'ZH vs EN' : '中文 vs 英文',
+      quote: `${zhOnly[0].trim()} vs ${enOnly[0].trim()}`,
+      reason:
+        promptLocale === 'en'
+          ? 'Conflicting output language constraints.'
+          : '输出语言约束自相矛盾（同时要求中文与全英文）。',
+      suggestion:
+        promptLocale === 'en'
+          ? 'Specify one primary output language clearly (e.g., bilingual sections).'
+          : '明确指定单一主语言，或拆清“结论中文、原文保留英文”。',
+    });
+  }
+
   return hints;
 }
 
@@ -845,6 +910,7 @@ export function computeLocalScore(input: string, hints: LocalHint[]): number {
   if (CONSTRAINT_HINT_REGEX.test(scanText)) score += 3;
   if (text.includes('\n')) score += 2;
   if (text.length < 12) score -= 18;
+  if (hints.some((h) => h.type === 'conflict')) score = Math.min(score, 60);
 
   return Math.max(10, Math.min(99, Math.round(score)));
 }

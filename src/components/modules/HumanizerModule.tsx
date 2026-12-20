@@ -18,10 +18,12 @@ import {
   RewriteStyle,
 } from '../../core/types';
 import { analyzeTextLocal } from '../../core/analyzer';
+import { extractProtectedFacts } from '../../core/factGuard';
 import { detectLanguage } from '../../core/slopRules';
 import { downloadTextFile, generateHumanizerMarkdown } from '../../core/export';
 import { useLanguage } from '../../i18n';
 import { DiffViewer } from '../DiffViewer';
+import { FactGuardBar } from '../FactGuardBar';
 import { getRiskTextClass } from '../categoryTheme';
 
 type TabId = 'rewrite' | 'diff' | 'notes';
@@ -90,6 +92,10 @@ export const HumanizerModule: React.FC<HumanizerModuleProps> = ({
   const afterMetrics = useMemo(
     () => (result ? analyzeTextLocal(effectiveOut, metricsLang) : null),
     [effectiveOut, metricsLang, result]
+  );
+  const resultFacts = useMemo(
+    () => (result ? extractProtectedFacts(text, effectiveOut) : []),
+    [result, text, effectiveOut]
   );
 
   const handlePaste = async () => {
@@ -412,6 +418,9 @@ export const HumanizerModule: React.FC<HumanizerModuleProps> = ({
 
                 <p className="text-[11px] text-ink-muted">{t.humanizer.heuristicNote}</p>
               </div>
+
+              {/* Shared Fact Guard Bar */}
+              <FactGuardBar facts={resultFacts} />
 
               {/* Tabs */}
               <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line px-6">

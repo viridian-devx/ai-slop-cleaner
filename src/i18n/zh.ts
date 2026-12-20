@@ -255,9 +255,9 @@ export const zh: Messages = {
   studioName: 'AntiSlop Studio',
   studioSub: '写作净化工作台',
   nav: {
-    cleaner: { label: '去噪器', short: '去噪', desc: 'AI 生成之后 · 红笔脱水' },
-    humanizer: { label: '降 AI 率', short: '自然化', desc: '打破均匀节奏与模板词' },
-    grammar: { label: '语法校对', short: '校对', desc: '拼写、标点与语病检查' },
+    cleaner: { label: '01 去噪器', short: '去噪', desc: '明显缩短 (−15~−60%) · 红笔脱水' },
+    humanizer: { label: '02 降 AI 率', short: '自然化', desc: '篇幅持平 (±10%) · 打破均匀节奏' },
+    grammar: { label: '03 语法校对', short: '校对', desc: '微调终稿 (±3%) · 拼写与语病' },
     promptlint: { label: '提示词优化', short: '提示词', desc: '发给 AI 之前 · 指令编译' },
   },
   sidebar: {
@@ -486,7 +486,7 @@ export const zh: Messages = {
     whitelistDesc: '白名单内的词不会被去噪器标红（例如生物学语境的“生态”）。',
     whitelistPh: '输入保护词…',
     add: '添加',
-    aboutTitle: 'AntiSlop Studio v1.1',
+    aboutTitle: 'AntiSlop Studio v1.2',
     aboutBody: '本地优先、中英文双语的桌面写作与提示词工作台：前三项（去噪器 / 降 AI 率 / 语法校对）面向人类读者正文，第四项（提示词优化）专门面向 AI 指令编译，统一复用配置与历史记录。',
     disclaimerTitle: '关于统计指标的坦诚说明',
     disclaimerBody: '本软件的「含水量」与「节奏风险估算分」基于句长标准差、连接词密度、词表命中率等纯本地统计特征计算，用于辅助改善文章流畅度与信息密度，不代表任何商业 AI 检测器的官方评分。',
@@ -498,7 +498,7 @@ export const zh: Messages = {
     empty: '暂无记录，运行任意模块后会自动保存在本地。',
     clearAll: '清空',
     all: '全部',
-    localOnly: '仅存本地（最多 60 条）',
+    localOnly: '仅存本地（最多 50 条）',
   },
   palette: {
     placeholder: '切换模块、加载样例或执行操作…',
