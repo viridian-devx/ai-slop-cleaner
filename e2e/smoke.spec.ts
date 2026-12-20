@@ -97,11 +97,28 @@ test.describe('Layer 3 · AntiSlop Studio v1.2.0 E2E smoke', () => {
     await expect(page.locator('[data-tool="promptlint"]')).toContainText('输出：');
     await page.getByRole('button', { name: '详细版', exact: true }).click();
     await expect(page.locator('[data-tool="promptlint"]')).toContainText('## 交付前自检');
+    await page.getByRole('button', { name: '需求分析', exact: true }).click();
+    await expect(page.locator('[data-tool="promptlint"]')).toContainText('任务类型');
     const plDims = await page.evaluate(() => ({
       scrollW: document.documentElement.scrollWidth,
       clientW: document.documentElement.clientWidth,
     }));
     expect(plDims.scrollW).toBeLessThanOrEqual(plDims.clientW);
+
+    // Real ASR kindergarten prompt: verify requirements tab, typo warning, Markdown table, zero Failed to fetch banner
+    await page.getByRole('textbox').fill('要统计一下每个部小朋友的出行方式，做一个统计。接下去的话，看一下那个，家长和戴头盔吧。那个就是小朋友戴头盔，结算出一个待亏率。先分4部，各个部统计，再分那个，再合起来，整个幼儿园统计。');
+    await page.getByRole('button', { name: /诊断并优化/ }).click();
+    await expect(page.locator('[data-tool="promptlint"]')).not.toContainText('Failed to fetch');
+    await expect(page.locator('[data-tool="promptlint"]')).toContainText('Markdown 表格');
+    await page.getByRole('button', { name: '需求分析', exact: true }).click();
+    await expect(page.locator('[data-tool="promptlint"]')).toContainText('数据统计与汇总');
+    await expect(page.locator('[data-tool="promptlint"]')).toContainText('待亏率');
+    await expect(page.locator('[data-tool="promptlint"]')).toContainText('佩戴率');
+    const asrDims = await page.evaluate(() => ({
+      scrollW: document.documentElement.scrollWidth,
+      clientW: document.documentElement.clientWidth,
+    }));
+    expect(asrDims.scrollW).toBeLessThanOrEqual(asrDims.clientW);
   });
 
   test('triggers .md report download cleanly in Cleaner', async ({ page }) => {

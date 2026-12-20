@@ -478,12 +478,16 @@ export const OUTPUT_CATALOG: Array<IoDescriptor<OutputKind>> = [
 ];
 
 const TRANSFORM_VERB_REGEX =
-  /(?:总结|概括|提炼|分析|提取|评审|审查|排查|修复报错|调试|重构|翻译|对比|润色|改写|校对|解读|summarize|extract|analyze|review|audit|debug|fix this|refactor|translate|compare|rewrite|proofread|polish this|parse this)/i;
+  /(?:总结|概括|提炼|分析|提取|评审|审查|排查|修复报错|调试|重构|翻译|对比|润色|改写|校对|解读|统计|汇总|结算|计算|summarize|extract|analyze|review|audit|debug|fix this|refactor|translate|compare|rewrite|proofread|polish this|parse this|aggregate|calculate)/i;
+
+const STATS_AGG_REGEX =
+  /统计|汇总|结算|总计|合计|占比|佩戴率|待亏率|合格率|转化率|完成率|通过率|留存率|增长率|分\s*\d+\s*部|各个部|各部门|各班|各组|合起来|\b(?:statistics?|stats?|aggregate|breakdown|percentage|ratio|compliance rate|conversion rate|total across|sum up)\b/i;
 
 function pickRecommendedOutput(
   inputs: Array<IoDescriptor<InputKind>>,
   intent: UniversalIntent,
   scenario: Scenario,
+  rawText: string,
 ): IoDescriptor<OutputKind> {
   const byKind = (k: OutputKind) => OUTPUT_CATALOG.find((o) => o.kind === k)!;
   const inputKinds = new Set(inputs.map((i) => i.kind));
@@ -494,7 +498,9 @@ function pickRecommendedOutput(
   }
   if (inputKinds.has('sql_schema')) return byKind('sql_query');
   if (inputKinds.has('meeting_notes')) return byKind('action_items');
-  if (inputKinds.has('csv_table') || inputKinds.has('json_xml')) return byKind('markdown_table');
+  if (STATS_AGG_REGEX.test(rawText) || inputKinds.has('csv_table') || inputKinds.has('json_xml')) {
+    return byKind('markdown_table');
+  }
   if (inputKinds.has('contract_legal') || inputKinds.has('academic_paper') || scenario === 'academic') {
     return byKind('rubric_scorecard');
   }
@@ -544,33 +550,46 @@ export function detectIoProfile(
     /“[^”]{16,}”|"[^"]{16,}"/.test(text);
   const hasConcreteInput = hasPastedBlock || inputs.some((i) => i.kind !== 'constraints_list');
   const expectsTransformInput = TRANSFORM_VERB_REGEX.test(masked);
+  const isStatsTask = STATS_AGG_REGEX.test(text);
 
-  // Flag missing input when user clearly asks to transform/analyze a source artifact with nothing attached
+  // Flag missing input when user clearly asks to transform/aggregate source data with nothing attached
   const shortWithoutMaterial =
     text.length >= 8 &&
-    text.length < 100 &&
+    (text.length < 100 || isStatsTask) &&
     expectsTransformInput &&
     !hasPastedBlock &&
-    !/\d+\s*(?:个|条|篇|天|元|分钟)/.test(text) &&
+    (!/\d+\s*(?:个|条|篇|天|元|分钟)/.test(text) || isStatsTask) &&
     inputs.every((i) => i.kind === 'constraints_list');
   const missingInputWarning = Boolean(shortWithoutMaterial && intent !== 'story' && intent !== 'prose' && intent !== 'recipe' && intent !== 'travel' && intent !== 'learning');
 
-  const recommendedOutput = outputs[0] ?? pickRecommendedOutput(inputs, intent, scenario);
+  const recommendedOutput = outputs[0] ?? pickRecommendedOutput(inputs, intent, scenario, text);
 
   const ioNotes: DetectedIoProfile['ioNotes'] = [];
   if (missingInputWarning) {
     ioNotes.push({
       ruleId: 'io-missing-input',
       type: 'missing_constraint',
-      label: { zh: '缺少输入材料占位', en: 'Missing input material' },
-      reason: {
-        zh: '任务动词需要处理源材料，但未附原文、代码块或 `{{input}}` 占位符。',
-        en: 'Task verb expects source material, but no text, code, or `{{input}}` placeholder is attached.',
-      },
-      suggestion: {
-        zh: '在末尾补充待处理内容或占位符（如 `{{source_text}}`）。',
-        en: 'Append the source payload or a placeholder like `{{source_text}}`.',
-      },
+      label: isStatsTask
+        ? { zh: '缺少待统计原始数据', en: 'Missing raw dataset' }
+        : { zh: '缺少输入材料占位', en: 'Missing input material' },
+      reason: isStatsTask
+        ? {
+            zh: '检测到统计/汇总/计算任务，但未附原始明细数据、CSV 或 `{{待统计明细}}` 占位符。',
+            en: 'Stats/aggregation task detected without raw counts, CSV, or a `{{raw_data}}` placeholder.',
+          }
+        : {
+            zh: '任务动词需要处理源材料，但未附原文、代码块或 `{{input}}` 占位符。',
+            en: 'Task verb expects source material, but no text, code, or `{{input}}` placeholder is attached.',
+          },
+      suggestion: isStatsTask
+        ? {
+            zh: '粘贴各分项原始数据表，或添加 `{{待统计明细}}` 占位符。',
+            en: 'Attach raw rows/counts or add a `{{raw_data}}` placeholder.',
+          }
+        : {
+            zh: '在末尾补充待处理内容或占位符（如 `{{source_text}}`）。',
+            en: 'Append the source payload or a placeholder like `{{source_text}}`.',
+          },
     });
   }
 

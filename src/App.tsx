@@ -36,6 +36,7 @@ import type {
 import { detectLanguage } from './core/slopRules';
 import {
   canUseLlmConfig,
+  isLocalEndpoint,
   runCleanerLlm,
   runGrammarLlm,
   runHumanizerLlm,
@@ -76,6 +77,16 @@ const HistoryDrawer = lazy(() =>
 );
 
 export { MAX_HISTORY_ITEMS };
+
+function isLocalOfflineError(
+  engineMode: EngineMode,
+  baseUrl: string,
+  err: unknown
+): boolean {
+  if (engineMode !== 'auto' || !isLocalEndpoint(baseUrl)) return false;
+  const msg = err instanceof Error ? err.message : String(err);
+  return /failed to fetch|networkerror|econnrefused|load failed|connection refused/i.test(msg);
+}
 
 function WorkspaceFallback() {
   return (
@@ -241,8 +252,12 @@ export default function App() {
         return;
       } catch (err) {
         if (signal.aborted || reqIdRef.current.cleaner !== id) return;
-        setClFallback(err instanceof Error ? err.message : String(err));
-        notify(t.toast.llmFallback, 'warning');
+        if (isLocalOfflineError(settings.engineMode, activeProfile.config.baseUrl, err)) {
+          notify(t.toast.ollamaOfflineFallback, 'info');
+        } else {
+          setClFallback(err instanceof Error ? err.message : String(err));
+          notify(t.toast.llmFallback, 'warning');
+        }
       }
     }
 
@@ -267,7 +282,7 @@ export default function App() {
       cleanerResult: finalRes,
     });
     setClRunning(false);
-  }, [activeProfile.config, clMode, clText, lang, notify, pushHistory, settings.customRules, settings.whitelist, shouldTryLlm, t.toast.llmFallback, t.toast.noText]);
+  }, [activeProfile.config, clMode, clText, lang, notify, pushHistory, settings.customRules, settings.engineMode, settings.whitelist, shouldTryLlm, t.toast.llmFallback, t.toast.noText, t.toast.ollamaOfflineFallback]);
 
   // ---- Run Humanizer ----
   const runHumanizer = useCallback(async () => {
@@ -301,8 +316,12 @@ export default function App() {
         return;
       } catch (err) {
         if (signal.aborted || reqIdRef.current.humanizer !== id) return;
-        setHmFallback(err instanceof Error ? err.message : String(err));
-        notify(t.toast.llmFallback, 'warning');
+        if (isLocalOfflineError(settings.engineMode, activeProfile.config.baseUrl, err)) {
+          notify(t.toast.ollamaOfflineFallback, 'info');
+        } else {
+          setHmFallback(err instanceof Error ? err.message : String(err));
+          notify(t.toast.llmFallback, 'warning');
+        }
       }
     }
 
@@ -323,7 +342,7 @@ export default function App() {
       humanizerResult: finalRes,
     });
     setHmRunning(false);
-  }, [activeProfile.config, hmIntensity, hmStyle, hmText, lang, notify, pushHistory, shouldTryLlm, t.toast.llmFallback, t.toast.noText]);
+  }, [activeProfile.config, hmIntensity, hmStyle, hmText, lang, notify, pushHistory, settings.engineMode, shouldTryLlm, t.toast.llmFallback, t.toast.noText, t.toast.ollamaOfflineFallback]);
 
   // ---- Run Grammar ----
   const runGrammar = useCallback(async () => {
@@ -358,8 +377,12 @@ export default function App() {
         return;
       } catch (err) {
         if (signal.aborted || reqIdRef.current.grammar !== id) return;
-        setGrFallback(err instanceof Error ? err.message : String(err));
-        notify(t.toast.llmFallback, 'warning');
+        if (isLocalOfflineError(settings.engineMode, activeProfile.config.baseUrl, err)) {
+          notify(t.toast.ollamaOfflineFallback, 'info');
+        } else {
+          setGrFallback(err instanceof Error ? err.message : String(err));
+          notify(t.toast.llmFallback, 'warning');
+        }
       }
     }
 
@@ -380,7 +403,7 @@ export default function App() {
       grammarResult: finalRes,
     });
     setGrRunning(false);
-  }, [activeProfile.config, grMode, grText, lang, notify, pushHistory, shouldTryLlm, t.toast.llmFallback, t.toast.noText]);
+  }, [activeProfile.config, grMode, grText, lang, notify, pushHistory, settings.engineMode, shouldTryLlm, t.toast.llmFallback, t.toast.noText, t.toast.ollamaOfflineFallback]);
 
   // ---- Run Prompt Lint ----
   const runPromptLint = useCallback(async () => {
@@ -419,8 +442,12 @@ export default function App() {
         return;
       } catch (err) {
         if (signal.aborted || reqIdRef.current.promptlint !== id) return;
-        setPlFallback(err instanceof Error ? err.message : String(err));
-        notify(t.toast.llmFallback, 'warning');
+        if (isLocalOfflineError(settings.engineMode, activeProfile.config.baseUrl, err)) {
+          notify(t.toast.ollamaOfflineFallback, 'info');
+        } else {
+          setPlFallback(err instanceof Error ? err.message : String(err));
+          notify(t.toast.llmFallback, 'warning');
+        }
       }
     }
 
@@ -444,7 +471,7 @@ export default function App() {
       promptScenario: plScenario,
     });
     setPlRunning(false);
-  }, [activeProfile.config, lang, notify, plScenario, plText, pushHistory, shouldTryLlm, t.toast.llmFallback, t.toast.noText]);
+  }, [activeProfile.config, lang, notify, plScenario, plText, pushHistory, settings.engineMode, shouldTryLlm, t.toast.llmFallback, t.toast.noText, t.toast.ollamaOfflineFallback]);
 
   // Global keyboard shortcuts (scoped strictly to the active module)
   useEffect(() => {

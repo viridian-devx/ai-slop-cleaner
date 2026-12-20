@@ -9,7 +9,7 @@ AntiSlop Studio unifies four complementary tools behind a single editorial sideb
 1. **Slop Cleaner** — Strips pleasantries, buzzwords, repetition, and filler while **preserving natural prose paragraphs** by default (`Keep Article` / `Tight Essay` / `Skeleton`). Hardened with meta-quote protection and engineering/culinary polysemy guards.
 2. **Humanizer** — Pairs **local statistical diagnostics** (sentence-length burstiness σ & CV, connector density, lexical diversity, paragraph symmetry, flagged AI markers) with rhythm-aware rewriting (`Academic` / `Casual` / `Professional`).
 3. **Grammar Check** — Proofreads spelling/typos, CJK/English punctuation & spacing, agreement errors, collocations, and awkward/Chinglish phrasing (`Strict Fix` / `With Polish`) with individual `Apply / Ignore` cards.
-4. **Prompt Lint** — Dedicated compiler for **instructions sent to AI** (`General / Code / Agent / Analysis / Writing / Academic`): flags vague words, redundant personas, logic conflicts, and missing guardrails; detects **27 input types & 32 output formats** (`ioCatalog.ts`); generates **Concise / Standard / Detailed** three-tier outputs; preserves `{{placeholders}}` & code blocks; includes one-click fixes, guardrail chips, Diff across all 3 tiers, and `Copy for Web AI`.
+4. **Prompt Lint** — Dedicated compiler for **instructions sent to AI** (`General / Code / Agent / Analysis / Writing / Academic`): flags vague words, redundant personas, logic conflicts, missing guardrails, and spoken/ASR fillers (`接下去的话`, `看一下那个`, `um/uh/and then like`); detects **27 input types & 32 output formats** (`ioCatalog.ts`, including stats/aggregation → Markdown table); generates **Concise / Standard / Detailed** three-tier outputs plus a structured **Analysis (`requirements.ts`)** tab (task type, objective, steps, dimensions, metrics, non-destructive typo/ASR slip warnings, copyable open questions); preserves `{{placeholders}}` & code blocks; includes one-click fixes, guardrail chips, Diff across all 3 tiers, and `Copy for Web AI`.
 
 > **Works 100% offline with zero API keys** via deterministic local engines for all four modules — or connect **local Ollama** / any OpenAI-compatible endpoint (LM Studio, DeepSeek, OpenAI, Gemini, OpenRouter, SiliconFlow) for semantic rewriting. Inside Tauri desktop builds, requests route through a native Rust HTTP proxy (`reqwest` + `rustls-tls`) to avoid WebView CORS errors.
 
@@ -39,7 +39,7 @@ AntiSlop Studio unifies four complementary tools behind a single editorial sideb
 ```bash
 npm install
 npm run dev          # http://localhost:1420
-npm test             # Vitest Layer 1 + Layer 2 tests (187 tests across 18 files)
+npm test             # Vitest Layer 1 + Layer 2 tests (195 tests across 19 files)
 npm run test:e2e     # Playwright Layer 3 smoke suite (3 tests via local Chrome)
 npm run lint         # TypeScript check (tsc --noEmit)
 npm run build        # Production web bundle (zero >500 kB chunk warnings)

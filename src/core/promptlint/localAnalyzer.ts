@@ -3,9 +3,10 @@ import { detectPromptLocale } from './i18n';
 import { extractPromptSlots, type ExtractedSlots, type UniversalIntent } from './intent';
 import { detectIoProfile, type DetectedIoProfile } from './ioCatalog';
 import { maskProtectedSpans } from './mask';
+import { analyzeRequirements } from './requirements';
 import { computeLocalScore, runLocalLint } from './rules';
 import { extractPlaceholders } from './tokens';
-import type { DiagnosisResult, Locale, PromptIssue, Scenario } from './types';
+import type { DiagnosisResult, Locale, PromptIssue, RequirementAnalysis, Scenario } from './types';
 
 /**
  * Pure de-noising rules: EVERY replacement is strictly shorter than (or deletes) the matched noise.
@@ -35,7 +36,11 @@ const DENOISE_REPLACEMENTS: Array<[RegExp, string]> = [
   [/随便帮我排个?/g, '排个'],
   [/随便说说(?:就行|吧)?[，,。！]*/g, ''],
   [/随便(?:写|弄|编|给|找|做|选|说|来)(?:一点|几个|一个|点)?(?:就行|吧)?[，,。！]*/g, ''],
-  [/嗯[，,。]|呃[，,。]|然后(?=[，,字再就]|$)|然后[，,]/g, ''],
+  [/嗯[，,。、—-]*\s*|呃[，,。、—-]*\s*|然后(?=[，,字再就]|$)|然后[，,]/g, ''],
+  [/(?:那)?(?:接下去|接下来|后面|这个|那块)的话[，,]?\s*/g, ''],
+  [/(?:看一下|看下|说一下|问一下|算一下|再分|还有|就是)那个[，,]?\s*|那个就是|那个啥[，,]?\s*/g, ''],
+  [/要(统计|整理|分析|计算|汇总|排查|写|做)一下/g, '$1'],
+  [/([，,。]\s*)(?:做一个|做个)(?:统计|汇总|总结|分析|整理|对比)(?=[，,。！？!\s]|$)/g, ''],
   [/\s*[哈啊嘛啦咯](?=[，,。！？!\s]|$)/g, ''],
   [/帮我把/g, '把'],
   [/帮我/g, ''],
@@ -96,6 +101,7 @@ const DENOISE_REPLACEMENTS: Array<[RegExp, string]> = [
   [/\band stuff\b/gi, ''],
   [/\b(?:etc\.?|and so on)\b/gi, ''],
   [/\b(?:maybe|perhaps|as much as possible|if possible|as detailed as possible|very detailed|don't miss anything)\s*/gi, ''],
+  [/\b(?:and then like|you know,|i mean,|uh,|um,|basically like|sort of like)\s*/gi, ''],
   [/\ba few hundred words\b/gi, '300–500 words'],
   [/\bjust\s+/gi, ''],
   // Academic / prose tightening (strictly shorter)
@@ -341,12 +347,13 @@ function buildDetailedVersion(
   denoised: string,
   slots: ExtractedSlots,
   io: DetectedIoProfile,
+  requirements: RequirementAnalysis,
   originalPlaceholders: string[],
   conflictHints: string[],
   scenario: Scenario,
   locale: Locale,
 ): string {
-  const goalTitle = slots.coreGoal || denoised || rawInput.trim();
+  const goalTitle = requirements.objective || slots.coreGoal || denoised || rawInput.trim();
   const slotTags = slots.missingSlots
     .map((s) => s.placeholder[locale])
     .filter((ph) => !denoised.includes(ph));
@@ -371,8 +378,8 @@ function buildDetailedVersion(
   } else if (io.missingInputWarning) {
     inputLines.push(
       locale === 'en'
-        ? '- Source material: {{source_text}} (paste raw content before running)'
-        : '- 待处理源材料：{{待处理原文}}（运行前请粘贴原文/数据/代码）',
+        ? '- Source material: {{raw_data}} (paste raw content/rows before running)'
+        : '- 待处理源材料：{{待统计明细/原文}}（运行前请粘贴原始数据、表格或文本）',
     );
   }
   if (inputLines.length === 0) {
@@ -384,6 +391,16 @@ function buildDetailedVersion(
   }
 
   const ruleLines: string[] = [];
+  if (requirements.dimensions.length > 0) {
+    ruleLines.push(
+      locale === 'en'
+        ? `- Dimensions / groups: ${requirements.dimensions.join(', ')}`
+        : `- 统计/分析维度：${requirements.dimensions.join('、')}`,
+    );
+  }
+  for (const m of requirements.metrics) {
+    ruleLines.push(`- ${m.name}：${m.note}`);
+  }
   if (slots.lengthSpec) {
     ruleLines.push(
       locale === 'en' ? `- Target length: ${slots.lengthSpec}` : `- 篇幅控制：${slots.lengthSpec}`,
@@ -408,6 +425,11 @@ function buildDetailedVersion(
     );
   }
 
+  const stepLines =
+    requirements.steps.length > 1
+      ? requirements.steps.map((s, idx) => `${idx + 1}. ${s}`)
+      : [];
+  const questionLines = requirements.openQuestions.map((q) => `- [ ] ${q}`);
   const outputLines = io.outputHints.map((h) => `- ${h}`);
   const checkLines = io.selfChecks.map((c) => `- [ ] ${c}`);
 
@@ -416,6 +438,7 @@ function buildDetailedVersion(
       `## Goal`,
       goalTitle,
       denoised && denoised !== goalTitle ? `Core instruction: ${denoised}` : '',
+      ...(stepLines.length ? [``, `## Steps`, ...stepLines] : []),
       ``,
       `## Inputs & Boundaries`,
       ...inputLines,
@@ -425,6 +448,7 @@ function buildDetailedVersion(
       ``,
       `## Output Specification`,
       ...outputLines,
+      ...(questionLines.length ? [``, `## Open Questions to Confirm`, ...questionLines] : []),
       ``,
       `## Self-Check Before Responding`,
       ...checkLines,
@@ -438,6 +462,7 @@ function buildDetailedVersion(
     `## 目标`,
     goalTitle,
     denoised && denoised !== goalTitle ? `核心指令：${denoised}` : '',
+    ...(stepLines.length ? [``, `## 执行步骤`, ...stepLines] : []),
     ``,
     `## 输入说明`,
     ...inputLines,
@@ -447,6 +472,7 @@ function buildDetailedVersion(
     ``,
     `## 输出规范`,
     ...outputLines,
+    ...(questionLines.length ? [``, `## 待确认项`, ...questionLines] : []),
     ``,
     `## 交付前自检`,
     ...checkLines,
@@ -476,6 +502,7 @@ export function buildThreeTierOutputs(
     .filter((h) => h.type === 'conflict')
     .map((h) => h.label);
 
+  const requirements = analyzeRequirements(input, denoised, scenario, slots, io, promptLocale);
   const standard = buildStandardVersion(
     denoised,
     slots,
@@ -490,6 +517,7 @@ export function buildThreeTierOutputs(
     denoised,
     slots,
     io,
+    requirements,
     placeholders,
     conflictLabels,
     scenario,
@@ -504,6 +532,7 @@ export function buildThreeTierOutputs(
     detectedOutputs: (io.outputs.length > 0 ? io.outputs : [io.recommendedOutput]).map(
       (o) => o.label[promptLocale],
     ),
+    requirements,
   };
 }
 
@@ -543,6 +572,7 @@ export function runLocalDiagnosis(
   const io = detectIoProfile(input, scenario, slots.intent, promptLocale);
   const placeholders = extractPlaceholders(input);
   const conflictLabels = hints.filter((h) => h.type === 'conflict').map((h) => h.label);
+  const requirements = analyzeRequirements(input, denoised, scenario, slots, io, promptLocale);
   const standard = buildStandardVersion(
     denoised,
     slots,
@@ -557,6 +587,7 @@ export function runLocalDiagnosis(
     denoised,
     slots,
     io,
+    requirements,
     placeholders,
     conflictLabels,
     scenario,
@@ -575,5 +606,6 @@ export function runLocalDiagnosis(
     detected_outputs: (io.outputs.length > 0 ? io.outputs : [io.recommendedOutput]).map(
       (o) => o.label[promptLocale],
     ),
+    requirements,
   };
 }

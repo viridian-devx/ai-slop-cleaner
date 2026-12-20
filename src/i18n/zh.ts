@@ -147,7 +147,19 @@ export interface Messages {
     tryDemo: string;
     clarityScore: string;
     tokens: string;
-    tabs: { concise: string; standard: string; detailed: string; issues: string; diff: string };
+    tabs: { concise: string; standard: string; detailed: string; requirements: string; issues: string; diff: string };
+    reqTitle: string;
+    reqTaskType: string;
+    reqObjective: string;
+    reqSteps: string;
+    reqDimensions: string;
+    reqMetrics: string;
+    reqTyposTitle: string;
+    reqTyposNote: string;
+    reqQuestionsTitle: string;
+    reqCopyQuestions: string;
+    reqQuestionsCopied: string;
+    reqEmpty: string;
     ioDetectedLabel: string;
     ioInputLabel: string;
     ioOutputLabel: string;
@@ -253,6 +265,7 @@ export interface Messages {
     fileLoaded: string;
     pasteFailed: string;
     llmFallback: string;
+    ollamaOfflineFallback: string;
     handedOff: string;
     rulesImported: string;
     rulesImportFailed: string;
@@ -425,7 +438,19 @@ export const zh: Messages = {
     tryDemo: '载入提示词样例',
     clarityScore: '清晰度',
     tokens: 'tok',
-    tabs: { concise: '精简版', standard: '普通版', detailed: '详细版', issues: '诊断', diff: 'Diff' },
+    tabs: { concise: '精简版', standard: '普通版', detailed: '详细版', requirements: '需求分析', issues: '诊断', diff: 'Diff' },
+    reqTitle: '结构化需求拆解',
+    reqTaskType: '任务类型',
+    reqObjective: '核心目标',
+    reqSteps: '执行步骤',
+    reqDimensions: '分析维度与对象',
+    reqMetrics: '核心指标与口径',
+    reqTyposTitle: '疑似语音转写 / 错别字',
+    reqTyposNote: '仅作核对提醒，未自动改写原文。',
+    reqQuestionsTitle: '待确认追问清单',
+    reqCopyQuestions: '复制追问',
+    reqQuestionsCopied: '已复制追问清单，可直接发回对方确认',
+    reqEmpty: '暂未提取到结构化需求条目，可先点击「诊断并优化」刷新。',
     ioDetectedLabel: '输入输出识别',
     ioInputLabel: '输入',
     ioOutputLabel: '输出',
@@ -531,6 +556,7 @@ export const zh: Messages = {
     fileLoaded: '已载入文件',
     pasteFailed: '剪贴板读取受限，请直接 Ctrl+V 粘贴',
     llmFallback: '模型调用失败，已自动回退至本地规则引擎',
+    ollamaOfflineFallback: '未检测到本地模型服务，已静默使用本地规则引擎',
     handedOff: '已带入目标模块',
     rulesImported: '已导入规则',
     rulesImportFailed: '规则文件格式无效',

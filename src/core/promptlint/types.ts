@@ -17,6 +17,27 @@ export interface PromptIssue {
   ruleId?: string;        // Local engine rule ID for deterministic fixing
 }
 
+export interface RequirementMetric {
+  name: string;
+  note: string;
+}
+
+export interface SuspectedTypo {
+  quote: string;
+  suggestion: string;
+  reason: string;
+}
+
+export interface RequirementAnalysis {
+  taskType: string;
+  objective: string;
+  steps: string[];
+  dimensions: string[];
+  metrics: RequirementMetric[];
+  suspectedTypos: SuspectedTypo[];
+  openQuestions: string[];
+}
+
 export interface DiagnosisResult {
   score: number;              // 0-100 clarity score
   summary: string;            // Single-line verdict
@@ -27,6 +48,7 @@ export interface DiagnosisResult {
   optimized_detailed?: string; // 详细版: 工程级完整契约（目标/输入规范/执行约束/输出格式/自检清单）
   detected_inputs?: string[];  // 识别到的输入类型标签
   detected_outputs?: string[]; // 识别到的输出形态标签
+  requirements?: RequirementAnalysis; // 原生结构化需求分析
 }
 
 export interface ApiConfig {
@@ -95,7 +117,7 @@ export type ThemeMode = 'dark' | 'light';
 
 export type EngineMode = 'native' | 'byok';
 
-export type OutputTab = 'issues' | 'concise' | 'standard' | 'detailed' | 'diff';
+export type OutputTab = 'issues' | 'concise' | 'standard' | 'detailed' | 'requirements' | 'diff';
 export type DiffTarget = 'concise' | 'standard' | 'detailed';
 export type DiffGranularity = 'word' | 'char';
 export type DiffLayout = 'unified' | 'split';

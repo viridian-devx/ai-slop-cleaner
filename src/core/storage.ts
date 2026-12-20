@@ -90,7 +90,7 @@ export function loadSettings(): AppSettings {
     return {
       profiles,
       activeProfileId,
-      engineMode: parsed.engineMode ?? 'auto',
+      engineMode: parsed.engineMode ?? 'local',
       sessionOnlyKeys: Boolean(parsed.sessionOnlyKeys),
       customRules: Array.isArray(parsed.customRules) ? parsed.customRules : [],
       whitelist: Array.isArray(parsed.whitelist) ? parsed.whitelist : [],

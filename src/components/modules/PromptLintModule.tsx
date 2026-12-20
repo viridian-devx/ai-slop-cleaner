@@ -7,9 +7,12 @@ import {
   Copy,
   Download,
   Eraser,
+  HelpCircle,
+  ListChecks,
   Loader2,
   RotateCcw,
   Send,
+  Target,
   TriangleAlert,
   Upload,
   Wand2,
@@ -53,7 +56,7 @@ import type { EngineMode, Language } from '../../core/types';
 import { useLanguage } from '../../i18n';
 import { DiffViewer } from '../DiffViewer';
 
-type TabId = 'concise' | 'standard' | 'detailed' | 'issues' | 'diff';
+type TabId = 'concise' | 'standard' | 'detailed' | 'requirements' | 'issues' | 'diff';
 const SCENARIOS: Scenario[] = ['general', 'coding', 'agent', 'analysis', 'writing', 'academic'];
 
 function formatDeltaPct(original: string, target: string): string {
@@ -178,7 +181,8 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
       !result.optimized_standard ||
       !result.optimized_detailed ||
       !result.detected_inputs ||
-      !result.detected_outputs;
+      !result.detected_outputs ||
+      !result.requirements;
     const built = needsFallback
       ? buildThreeTierOutputs(analyzedInput || text, scenario, lang, result.optimized_concise)
       : null;
@@ -188,6 +192,7 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
       detailed: result.optimized_detailed ?? built?.detailed ?? result.optimized_strict,
       inputs: result.detected_inputs ?? built?.detectedInputs ?? [],
       outputs: result.detected_outputs ?? built?.detectedOutputs ?? [],
+      requirements: result.requirements ?? built?.requirements ?? null,
     };
   }, [result, analyzedInput, text, scenario, lang]);
   const checklist = useMemo(
@@ -212,12 +217,26 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
     if (!resolvedTiers) return '';
     if (tab === 'standard') return resolvedTiers.standard;
     if (tab === 'detailed') return resolvedTiers.detailed;
+    if (tab === 'requirements' && resolvedTiers.requirements) {
+      const r = resolvedTiers.requirements;
+      const lines = [
+        `# ${t.promptlint.reqTitle}`,
+        `- ${t.promptlint.reqTaskType}: ${r.taskType}`,
+        `- ${t.promptlint.reqObjective}: ${r.objective}`,
+      ];
+      if (r.dimensions.length) lines.push(`- ${t.promptlint.reqDimensions}: ${r.dimensions.join(lang === 'zh' ? '、' : ', ')}`);
+      if (r.steps.length) lines.push('', `## ${t.promptlint.reqSteps}`, ...r.steps.map((s, i) => `${i + 1}. ${s}`));
+      if (r.metrics.length) lines.push('', `## ${t.promptlint.reqMetrics}`, ...r.metrics.map((m) => `- ${m.name}: ${m.note}`));
+      if (r.suspectedTypos.length) lines.push('', `## ${t.promptlint.reqTyposTitle}`, ...r.suspectedTypos.map((tp) => `- ${tp.quote} → ${tp.suggestion} (${tp.reason})`));
+      if (r.openQuestions.length) lines.push('', `## ${t.promptlint.reqQuestionsTitle}`, ...r.openQuestions.map((q) => `- [ ] ${q}`));
+      return lines.join('\n');
+    }
     if (tab === 'diff') return resolvedTiers[diffTarget];
     return resolvedTiers.concise;
-  }, [resolvedTiers, tab, diffTarget]);
+  }, [resolvedTiers, tab, diffTarget, lang, t.promptlint]);
 
   const missingPlaceholders = useMemo(() => {
-    if (!resolvedTiers || !analyzedInput) return [];
+    if (!resolvedTiers || !analyzedInput || tab === 'requirements' || tab === 'issues') return [];
     const expected = extractPlaceholders(analyzedInput);
     if (expected.length === 0) return [];
     const target =
@@ -344,6 +363,7 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
       optimized_detailed: resolvedTiers.detailed,
       detected_inputs: resolvedTiers.inputs,
       detected_outputs: resolvedTiers.outputs,
+      requirements: resolvedTiers.requirements ?? undefined,
     };
     const md = generatePromptLintMarkdown(analyzedInput, scenario, enriched, lang);
     downloadTextFile(`promptlint-${Date.now()}.md`, md, 'text/markdown;charset=utf-8');
@@ -794,14 +814,15 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
                 </div>
               )}
 
-              {/* Tabs: Concise / Standard / Detailed / Issues / Diff */}
+              {/* Tabs: Concise / Standard / Detailed / Requirements / Issues / Diff */}
               <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-6">
-                <div className="flex flex-wrap gap-x-3.5 gap-y-0 text-[12px] lg:gap-x-4">
+                <div className="flex flex-wrap gap-x-3 gap-y-0 text-[12px] lg:gap-x-3.5">
                   {(
                     [
                       { id: 'concise', label: t.promptlint.tabs.concise },
                       { id: 'standard', label: t.promptlint.tabs.standard },
                       { id: 'detailed', label: t.promptlint.tabs.detailed },
+                      { id: 'requirements', label: t.promptlint.tabs.requirements },
                       { id: 'issues', label: `${t.promptlint.tabs.issues} (${result.issues.length})` },
                       { id: 'diff', label: t.promptlint.tabs.diff },
                     ] as Array<{ id: TabId; label: string }>
@@ -892,6 +913,164 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
                     <div className="flex-1 rounded-lg border border-line bg-surface p-5 font-mono text-[13px] leading-[1.82] text-ink whitespace-pre-wrap break-words">
                       {resolvedTiers[tab]}
                     </div>
+                  </div>
+                )}
+
+                {tab === 'requirements' && (
+                  <div className="space-y-4">
+                    {!resolvedTiers?.requirements ? (
+                      <div className="rounded-lg border border-line bg-surface px-6 py-10 text-center text-[12.5px] text-ink-muted">
+                        {t.promptlint.reqEmpty}
+                      </div>
+                    ) : (
+                      <>
+                        {/* Objective + Task Type */}
+                        <div className="rounded-lg border border-line bg-surface p-4">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Target className="h-3.5 w-3.5 shrink-0 pl-accent-text" />
+                            <span className="font-mono text-[10.5px] uppercase tracking-wider text-ink-muted">
+                              {t.promptlint.reqTaskType}
+                            </span>
+                            <span className="rounded border pl-accent-border pl-accent-soft px-2 py-0.5 font-mono text-[11px] font-medium pl-accent-text">
+                              {resolvedTiers.requirements.taskType}
+                            </span>
+                          </div>
+                          <p className="mt-2.5 text-[13px] font-medium leading-relaxed text-ink">
+                            {resolvedTiers.requirements.objective}
+                          </p>
+                        </div>
+
+                        {/* Suspected ASR typos / slips (non-destructive warning) */}
+                        {resolvedTiers.requirements.suspectedTypos.length > 0 && (
+                          <div className="rounded-lg border border-amber-500/35 bg-amber-500/[0.08] p-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 text-[12px] font-semibold text-amber-800 dark:text-amber-200">
+                                <TriangleAlert className="h-3.5 w-3.5 shrink-0" />
+                                <span>{t.promptlint.reqTyposTitle}</span>
+                              </div>
+                              <span className="text-[11px] text-amber-700/90 dark:text-amber-300/90">
+                                {t.promptlint.reqTyposNote}
+                              </span>
+                            </div>
+                            <div className="mt-2.5 space-y-2">
+                              {resolvedTiers.requirements.suspectedTypos.map((tp, idx) => (
+                                <div
+                                  key={`${tp.quote}-${idx}`}
+                                  className="rounded-md border border-amber-500/20 bg-surface/85 px-3 py-2 text-[12px]"
+                                >
+                                  <div className="flex flex-wrap items-center gap-1.5 font-mono">
+                                    <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-900 dark:text-amber-200">
+                                      {tp.quote}
+                                    </span>
+                                    <span className="text-ink-muted">→</span>
+                                    <span className="rounded bg-sage-soft px-1.5 py-0.5 font-medium text-sage">
+                                      {tp.suggestion}
+                                    </span>
+                                  </div>
+                                  <p className="mt-1 text-[11.5px] text-ink-secondary">{tp.reason}</p>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Steps + Dimensions */}
+                        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                          <div className="rounded-lg border border-line bg-surface p-4">
+                            <div className="mb-2.5 flex items-center gap-1.5 text-[12px] font-semibold text-ink">
+                              <ListChecks className="h-3.5 w-3.5 text-ink-muted" />
+                              <span>{t.promptlint.reqSteps}</span>
+                            </div>
+                            <ol className="space-y-1.5 text-[12.5px] leading-relaxed text-ink-secondary">
+                              {resolvedTiers.requirements.steps.map((step, idx) => (
+                                <li key={`${idx}-${step.slice(0, 12)}`} className="flex gap-2">
+                                  <span className="mt-0.5 font-mono text-[10.5px] font-semibold pl-accent-text">
+                                    {String(idx + 1).padStart(2, '0')}
+                                  </span>
+                                  <span className="min-w-0 break-words">{step}</span>
+                                </li>
+                              ))}
+                            </ol>
+                          </div>
+
+                          <div className="space-y-3">
+                            {resolvedTiers.requirements.dimensions.length > 0 && (
+                              <div className="rounded-lg border border-line bg-surface p-4">
+                                <div className="mb-2 text-[12px] font-semibold text-ink">
+                                  {t.promptlint.reqDimensions}
+                                </div>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {resolvedTiers.requirements.dimensions.map((dim) => (
+                                    <span
+                                      key={dim}
+                                      className="rounded border border-line bg-elevated/70 px-2 py-0.5 font-mono text-[11px] text-ink-secondary"
+                                    >
+                                      {dim}
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {resolvedTiers.requirements.metrics.length > 0 && (
+                              <div className="rounded-lg border border-line bg-surface p-4">
+                                <div className="mb-2 text-[12px] font-semibold text-ink">
+                                  {t.promptlint.reqMetrics}
+                                </div>
+                                <ul className="space-y-2">
+                                  {resolvedTiers.requirements.metrics.map((metric) => (
+                                    <li key={metric.name} className="text-[12px]">
+                                      <div className="font-mono font-medium text-ink">{metric.name}</div>
+                                      <p className="mt-0.5 text-[11.5px] text-ink-muted">{metric.note}</p>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Open Questions + Copy Questions */}
+                        {resolvedTiers.requirements.openQuestions.length > 0 && (
+                          <div className="rounded-lg border border-line bg-surface p-4">
+                            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 text-[12px] font-semibold text-ink">
+                                <HelpCircle className="h-3.5 w-3.5 pl-accent-text" />
+                                <span>
+                                  {t.promptlint.reqQuestionsTitle} ({resolvedTiers.requirements.openQuestions.length})
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const textToCopy = resolvedTiers.requirements!.openQuestions
+                                    .map((q, idx) => `${idx + 1}. ${q}`)
+                                    .join('\n');
+                                  void navigator.clipboard
+                                    .writeText(textToCopy)
+                                    .then(() => onNotify(t.promptlint.reqQuestionsCopied, 'success'))
+                                    .catch(() => onNotify(t.toast.pasteFailed, 'warning'));
+                                }}
+                                className="inline-flex h-7 items-center gap-1 rounded border border-line bg-canvas px-2.5 text-[11px] font-medium text-ink transition hover:border-line-strong"
+                              >
+                                <Copy className="h-3 w-3" />
+                                {t.promptlint.reqCopyQuestions}
+                              </button>
+                            </div>
+                            <ul className="space-y-1.5 text-[12.5px] leading-relaxed text-ink-secondary">
+                              {resolvedTiers.requirements.openQuestions.map((q, idx) => (
+                                <li key={`${idx}-${q.slice(0, 12)}`} className="flex gap-2">
+                                  <span className="mt-0.5 font-mono text-[10.5px] text-ink-muted">
+                                    ?
+                                  </span>
+                                  <span className="min-w-0 break-words">{q}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                      </>
+                    )}
                   </div>
                 )}
 
