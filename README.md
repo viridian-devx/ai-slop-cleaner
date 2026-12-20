@@ -4,7 +4,7 @@
 
 A calm, **local-first, bilingual (EN/ZH) desktop writing suite** built with **Tauri v2 + Vite + React + TypeScript + Tailwind CSS**.
 
-AntiSlop Studio unifies four complementary tools behind a single editorial sidebar and connected workspace (now integrating **Prompt Lint** merged from `Eric-gui-1/promptlint`):
+AntiSlop Studio unifies four complementary tools behind a single editorial sidebar and connected workspace (now integrating **Prompt Lint** merged from `viridian-devx/promptlint`):
 
 1. **Slop Cleaner** — Strips pleasantries, buzzwords, repetition, and filler while **preserving natural prose paragraphs** by default (`Keep Article` / `Tight Essay` / `Skeleton`). Hardened with meta-quote protection and engineering/culinary polysemy guards.
 2. **Humanizer** — Pairs **local statistical diagnostics** (sentence-length burstiness σ & CV, connector density, lexical diversity, paragraph symmetry, flagged AI markers) with rhythm-aware rewriting (`Academic` / `Casual` / `Professional`).
@@ -66,4 +66,4 @@ Open **Settings → LLM & Endpoints → Ollama (Local)**, click **Detect Ollama 
 
 ## License
 
-[MIT](./LICENSE) © 2026 Eric-gui-1
+[MIT](./LICENSE) © 2026 viridian-devx

@@ -2,7 +2,7 @@
 name = "antislop-studio"
 version = "1.2.0"
 description = "AntiSlop Studio — local-first bilingual (EN/ZH) desktop writing & prompt suite (Slop Cleaner, Humanizer, Grammar Checker, Prompt Lint)"
-authors = ["Eric-gui-1"]
+authors = ["viridian-devx"]
 edition = "2021"
 license = "MIT"
 
