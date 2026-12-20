@@ -34,6 +34,100 @@ AntiSlop Studio unifies four complementary tools behind a single editorial sideb
 
 ---
 
+## Download & Install
+
+Grab the latest installers from **[GitHub Releases (Latest)](https://github.com/viridian-devx/ai-slop-cleaner/releases/latest)**:
+
+| Platform | Asset | Notes |
+| :--- | :--- | :--- |
+| **Windows (recommended)** | `AntiSlop.Studio_*_x64-setup.exe` | NSIS installer (~3 MB), fast launch, CORS-free Ollama proxy |
+| **Windows** | `AntiSlop.Studio_*_x64_en-US.msi` | MSI installer |
+| **macOS (Apple Silicon)** | `AntiSlop.Studio_*_aarch64.dmg` | M-series desktop build |
+| **Linux (Debian/Ubuntu)** | `AntiSlop.Studio_*_amd64.deb` | System package |
+| **Linux (Portable)** | `AntiSlop.Studio_*_amd64.AppImage` | Mark executable and launch |
+| **Static Web Bundle** | `AntiSlop-Studio-v*-web.zip` | Serve locally with any static server (zero API key required) |
+
+> **First-launch note:** Community builds are not code-signed yet. On Windows SmartScreen, click **More info → Run anyway**; on macOS, allow under **System Settings → Privacy & Security**.
+
+---
+
+## Usage Guide (3 Ways to Run)
+
+Switch engines anytime from the top-right selector: **`Local`** (default, zero-config offline) / **`Auto`** (uses configured model; falls back quietly when a local endpoint is offline) / **`LLM Deep`** (forces model call and shows errors before falling back).
+
+| Mode | Cost | Privacy / Network | Best For |
+| :--- | :--- | :--- | :--- |
+| **1. Direct Use (Local Rules)** | Free | 100% offline, stays on device | Fast de-fluffing, red-pen markup, burstiness stats, typos, conflict checks, quick requirement breakdown |
+| **2. Local LLM (Ollama / LM Studio)** | Free | 100% offline, stays on device | Semantic rewriting without API fees or sending drafts to the cloud |
+| **3. Cloud API (BYOK)** | Provider pricing | Direct to your endpoint (no relay) | Heavy spoken/ASR drafts, deep business requirement analysis, nuanced humanizing & proofreading |
+
+### Option 1: Direct Use (Zero API Key, Zero Setup)
+
+1. Launch AntiSlop Studio — it starts in **`Local`** mode ready to use.
+2. Pick a workspace on the left (or load a sample from **`Examples`**):
+   - **Prose for human readers (connected pipeline):** `01 Slop Cleaner` (high-density cut + reversible red-pen markup) → `02 Humanizer` (vary sentence cadence) → `03 Grammar Check` (per-issue `Apply / Ignore`). The shared **Fact Guard Bar** flags altered numbers, dates, units, or URL params.
+   - **Prompts for AI models:** `Prompt Lint` (conflict pairs, vague qualifiers, ASR fillers, 27×32 I/O detection, Concise / Standard / Detailed outputs, and the **`Analysis`** tab).
+3. **Free Web-AI Bridge:** In `Prompt Lint`, click **`Copy for Web AI`** to copy your text bundled with compiler instructions, then paste straight into free web DeepSeek / Gemini / ChatGPT / Claude.
+
+### Option 2: Local Model (Ollama / LM Studio)
+
+Use the **native desktop installer** from Releases so requests flow through Tauri's Rust HTTP proxy without browser CORS errors.
+
+#### Ollama (Recommended)
+1. Install Ollama from [ollama.com](https://ollama.com).
+2. Pull a model suited to your hardware:
+   ```bash
+   ollama pull qwen2.5:7b    # Balanced bilingual default
+   # Smaller: ollama pull qwen2.5:3b  or  gemma3:4b
+   # Larger:  ollama pull qwen3:8b    or  deepseek-r1:8b
+   ```
+3. Open **`Settings → LLM & Endpoints`** in AntiSlop Studio:
+   - Select **`Ollama (Local)`** (`Base URL`: `http://localhost:11434/v1`; leave `API Key` blank or `ollama`).
+   - Click **`Detect Ollama Models`** and pick your downloaded model.
+   - Click **`Test Connection`**, then **`Save`**.
+4. Switch the top-right engine selector to **`Auto`** or **`LLM Deep`**.
+
+#### LM Studio
+1. Load a model in LM Studio and start the **Local Server** (default port `1234`).
+2. Select **`LM Studio`** in **`Settings → LLM & Endpoints`** (`http://localhost:1234/v1`), enter the model ID, test connection, and save.
+
+### Option 3: Cloud API (BYOK)
+
+> **What does the app add on top of an API?** It wraps your LLM with **opinionated editing guardrails (built-in skill prompts) + deterministic verification + an interactive editor**: strict JSON outputs across 3 tiers & `Analysis`, rules forbidding silent invention of unconfirmed metric formulas (`[suggested default — confirm]`), automatic **Fact Guard** checks for altered digits/URLs, reversible Red-Pen markup, and side-by-side Diff views.
+
+1. Get an API key from any OpenAI-compatible provider.
+2. Open **`Settings → LLM & Endpoints`** (use **`New`** to save multiple profiles):
+
+| Preset | Base URL | Default Model Example | Key Required |
+| :--- | :--- | :--- | :---: |
+| **DeepSeek** | `https://api.deepseek.com/v1` | `deepseek-chat` | Yes |
+| **OpenAI** | `https://api.openai.com/v1` | `gpt-4o-mini` | Yes |
+| **Gemini API** | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-2.5-flash` | Yes |
+| **OpenRouter** | `https://openrouter.ai/api/v1` | `deepseek/deepseek-chat-v3-0324:free` | Yes |
+| **SiliconFlow** | `https://api.siliconflow.cn/v1` | `Qwen/Qwen2.5-7B-Instruct` | Yes |
+| **Custom Endpoint** | Any `/chat/completions`-compatible URL | Per provider docs | Optional |
+
+3. Enter your `API Key` and exact `Model` ID → click **`Test Connection`** → **`Save`**.
+4. Set the top-right engine selector to **`Auto`** or **`LLM Deep`**.
+
+> **Privacy:** There is no backend server. Keys stay locally in `localStorage` and requests go directly to the endpoint you configure. On shared computers, enable **`Keep API keys in memory only`**.
+
+---
+
+## Shortcuts
+
+- `Ctrl / Cmd + Enter` — Run the active tool
+- `Ctrl / Cmd + K` — Open Command Palette (switch tools, language, or settings)
+- `Esc` — Close modal, drawer, or palette
+
+## FAQ
+
+- **Why didn't an offline Ollama show a red error banner?** In `Auto` mode, unreachable local endpoints (`localhost` / `127.0.0.1`) fall back quietly to the `Local` rules engine with a subtle info toast. Use `Test Connection` in Settings to troubleshoot when Ollama is running.
+- **Why does the top button say `Auto-fix (3)` when `Issues (8)` is shown?** Only issues matching deterministic local rules can be auto-patched in place; review the remaining semantic items manually or via `Use in Editor`.
+- **Browser mode CORS errors with Ollama?** Use the native desktop installer (CORS-free Rust proxy) or configure `OLLAMA_ORIGINS` for Ollama.
+
+---
+
 ## Development & Desktop Build
 
 ```bash
