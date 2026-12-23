@@ -1,15 +1,27 @@
-# AntiSlop Studio
+# AntiSlop Studio — Cut AI Fluff for Humans. Compile Tight Prompts for AI.
 
-**[中文文档 (README.zh-CN.md)](./README.zh-CN.md)**
+**[中文文档 (README.zh-CN.md)](./README.zh-CN.md)** · **[Download Desktop App (Releases)](https://github.com/viridian-devx/ai-slop-cleaner/releases/latest)**
 
-A calm, **local-first, bilingual (EN/ZH) desktop writing suite** built with **Tauri v2 + Vite + React + TypeScript + Tailwind CSS**.
+> **Stop sending bloated AI drafts to humans — and stop feeding messy, half-baked prompts to AI.**
+>
+> A fast, **offline-first bilingual (EN/ZH) desktop workbench** built with **Tauri v2 + React + TypeScript**: works **100% offline with zero API keys**, or connects **Ollama / LM Studio / DeepSeek / OpenAI / Gemini** with deterministic fact-checking guardrails.
 
-AntiSlop Studio unifies four complementary tools behind a single editorial sidebar and connected workspace (now integrating **Prompt Lint** merged from `viridian-devx/promptlint`):
+### Why People Use It (3-Second Before → After)
+
+| Tool | Before | After |
+| :--- | :--- | :--- |
+| **Slop Cleaner** *(for humans)* | `"Sure thing! Here is a polite email..."` + corporate padding + closing fluff | Clean, natural paragraphs — exact numbers, dates, URLs, and code verified intact by **Fact Guard** |
+| **Prompt Lint** *(for AI — single prompt)* | Rambling spoken/ASR prompt with fillers, typos & missing table specs (`−3%` naive cut) | **−34% tighter**, detects `Markdown Table` + missing raw data, flags `待亏率 → 佩戴率` non-destructively |
+| **Prompt Lint** *(for AI — multi-file)* | `"Follow the files"` + PDF / Word `.docx` / screenshots | Reads PDF & `.docx` locally, lists file roles, defaults to **`A Confirm first`** with **zero unsolicited rule bloat** |
+
+---
+
+AntiSlop Studio unifies four clearly separated tools behind one editorial sidebar (integrating **Prompt Lint**, merged from `viridian-devx/promptlint`):
 
 1. **Slop Cleaner** — Strips pleasantries, buzzwords, repetition, and filler while **preserving natural prose paragraphs** by default (`Keep Article` / `Tight Essay` / `Skeleton`). Hardened with meta-quote protection and engineering/culinary polysemy guards.
 2. **Humanizer** — Pairs **local statistical diagnostics** (sentence-length burstiness σ & CV, connector density, lexical diversity, paragraph symmetry, flagged AI markers) with rhythm-aware rewriting (`Academic` / `Casual` / `Professional`).
 3. **Grammar Check** — Proofreads spelling/typos, CJK/English punctuation & spacing, agreement errors, collocations, and awkward/Chinglish phrasing (`Strict Fix` / `With Polish`) with individual `Apply / Ignore` cards.
-4. **Prompt Lint** — Dedicated compiler for **instructions sent to AI** (`General / Code / Agent / Analysis / Writing / Academic`): flags vague words, redundant personas, logic conflicts, missing guardrails, and spoken/ASR fillers (`接下去的话`, `看一下那个`, `um/uh/and then like`); detects **27 input types & 32 output formats** (`ioCatalog.ts`, including stats/aggregation → Markdown table); generates **Concise / Standard / Detailed** three-tier outputs plus a structured **Analysis (`requirements.ts`)** tab (task type, objective, steps, dimensions, metrics, non-destructive typo/ASR slip warnings, copyable open questions); preserves `{{placeholders}}` & code blocks; includes one-click fixes, guardrail chips, Diff across all 3 tiers, and `Copy for Web AI`.
+4. **Prompt Lint** — Dedicated compiler for **instructions sent to AI** (`General / Code / Agent / Analysis / Writing / Academic`): flags vague words, redundant personas, logic conflicts, missing guardrails, and spoken/ASR fillers (`接下去的话`, `看一下那个`, `um/uh/and then like`); reads **attached PDF / Word (`.docx`) / Screenshots / TXT / MD / CSV locally** (`pdfjs-dist` + `mammoth` + `Ctrl+V` image paste); supports **Constraint Restraint (`Relaxed / Balanced / Strict`)**, decoupled **Optional Guardrails**, and **`A Confirm first / B Direct`** workflow; detects **27 input types & 32 output formats** (`ioCatalog.ts`); generates **Concise / Standard / Detailed** three-tier outputs plus a structured **Analysis (`requirements.ts`)** tab; preserves `{{placeholders}}` & code blocks; includes one-click fixes, Diff across all 3 tiers, and `Copy for Web AI`.
 
 > **Works 100% offline with zero API keys** via deterministic local engines for all four modules — or connect **local Ollama** / any OpenAI-compatible endpoint (LM Studio, DeepSeek, OpenAI, Gemini, OpenRouter, SiliconFlow) for semantic rewriting. Inside Tauri desktop builds, requests route through a native Rust HTTP proxy (`reqwest` + `rustls-tls`) to avoid WebView CORS errors.
 
