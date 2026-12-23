@@ -25,7 +25,7 @@
 
 > **零 API Key 离线可用**：四个模块均内置纯本地确定性引擎，无需联网即可体验完整功能；也可连接本地 **Ollama** 或任意 OpenAI 兼容端点（LM Studio、DeepSeek、OpenAI、Gemini、OpenRouter、硅基流动）做深度改写。Tauri 桌面版通过 Rust 原生 HTTP 代理（`reqwest` + `rustls-tls`）彻底规避 WebView CORS 限制。
 
-![AntiSlop Studio 界面预览](./docs/preview.png)
+![AntiSlop Studio 15秒演示：Word+截图生成「先确认再做」Prompt & 红笔划删一键恢复](./docs/demo.gif)
 
 > **关于统计指标的坦诚说明**：软件中的「含水量」与「节奏风险估算分」属于基于句长方差、高频词与连接词密度的**本地启发式估算**，主要用于辅助优化写作节奏与信息密度，**并非任何商业 AI 检测器的官方评分**。
 

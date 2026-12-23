@@ -58,7 +58,7 @@ export const ZH_RULES: SlopRule[] = [
   zh('oc-1', 'opening_closing_fluff', 3, '(?:(?:好的|当然(?:可以)?)[，,。!！]?\\s*)?这是一个(?:非常|很|十分)?(?:好|棒|深刻|有价值|值得思考)的问题[，,。!！]?', '典型 AI 讨好式开场白，无任何信息增量', { stripAt: 'gentle', stripMode: 'sentence' }),
   zh('oc-2', 'opening_closing_fluff', 3, '当然[，,]?\\s*(?:我很乐意|让我来|下面我)(?:为你|为您|来|详细)?(?:解答|介绍|分析|梳理|说明|拆解)[。，,:：]?', '客套开场过渡，可直接进入结论', { stripAt: 'gentle', stripMode: 'sentence' }),
   zh('oc-3', 'opening_closing_fluff', 3, '希望(?:以上|这些|上述|这)(?:信息|内容|分析|建议)?(?:能够|可以|能)?(?:对[你您]有所|对[你您]有?|帮到[你您]|有所)(?:帮助)?[。!！~]*', '机械客套收尾语', { stripAt: 'gentle', stripMode: 'sentence' }),
-  zh('oc-24', 'opening_closing_fluff', 3, '^(?:好的[，,。!！]+\\s*(?:没问题[，,。!！]+\\s*)?(?:下面(?:为您|为你|是)(?:起草|整理|优化|生成|准备)[^：:\\n]{0,30}[：:]?)?)', 'AI 应答式开场套话，可直接展示正文', { stripAt: 'gentle', replacement: '' }),
+  zh('oc-24', 'opening_closing_fluff', 3, '^(?:好的[，,。!！]+\\s*(?:没问题[，,。!！]+\\s*)?(?:下面(?:为您|为你|是)(?:起草|整理|优化|生成|准备)[^：:\\n]{0,60}[：:]?)?)', 'AI 应答式开场套话，可直接展示正文', { stripAt: 'gentle', replacement: '' }),
   zh('oc-25', 'opening_closing_fluff', 3, '亲爱的用户[，,]\\s*非常理解您[^！!。\\n]{0,25}[！!。]?', '过度安抚的客服开场模板', { stripAt: 'gentle', replacement: '' }),
   zh('oc-26', 'opening_closing_fluff', 2, '祝[你您](?:生活|工作|一切)(?:愉快|顺利)[！!。~]*', '通用客套结语，可省略', { stripAt: 'gentle', replacement: '' }),
   zh('oc-4', 'opening_closing_fluff', 3, '(?:如果[你您]还?有(?:任何|其他)?(?:问题|疑问|需求)[，,]?\\s*)?(?:欢迎)?随时(?:告诉我|提问|交流|沟通|联系我)[。!！~]*', '标准客服式结尾套话', { stripAt: 'gentle', stripMode: 'sentence' }),

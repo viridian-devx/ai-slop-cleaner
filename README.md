@@ -25,7 +25,7 @@ AntiSlop Studio unifies four clearly separated tools behind one editorial sideba
 
 > **Works 100% offline with zero API keys** via deterministic local engines for all four modules — or connect **local Ollama** / any OpenAI-compatible endpoint (LM Studio, DeepSeek, OpenAI, Gemini, OpenRouter, SiliconFlow) for semantic rewriting. Inside Tauri desktop builds, requests route through a native Rust HTTP proxy (`reqwest` + `rustls-tls`) to avoid WebView CORS errors.
 
-![AntiSlop Studio Preview](./docs/preview.png)
+![AntiSlop Studio Demo — Multi-File Confirm-First Prompt & Reversible Red-Pen Cleanup](./docs/demo.gif)
 
 > **Honest note on scores:** Both the Slop Score and the Humanizer's Rhythm Risk estimate are transparent **local statistical heuristics** (sentence variance, marker hits, connector density) designed to help improve writing flow and information density. They are **not** official scores from any commercial AI detector.
 
