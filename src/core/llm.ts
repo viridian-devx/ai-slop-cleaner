@@ -23,7 +23,10 @@ import {
   buildUserPrompt as buildPromptLintUserPrompt,
 } from './promptlint/prompts';
 import type {
+  AttachmentExecMode,
+  ConstraintStrictness,
   DiagnosisResult as PromptDiagnosisResult,
+  PromptAttachment,
   Scenario as PromptScenario,
 } from './promptlint/types';
 import { computeSlopScore, computeTextMetrics } from './metrics';
@@ -150,9 +153,16 @@ function extractMessageContent(data: ChatResponseBody): string {
   return '';
 }
 
+type ChatMessageContent =
+  | string
+  | Array<
+      | { type: 'text'; text: string }
+      | { type: 'image_url'; image_url: { url: string } }
+    >;
+
 async function postChatCompletion(
   config: ApiConfig,
-  messages: Array<{ role: string; content: string }>,
+  messages: Array<{ role: string; content: ChatMessageContent }>,
   temperatureOverride?: number,
   signal?: AbortSignal
 ): Promise<string> {
@@ -350,24 +360,93 @@ export async function runPromptLintLlm(
   lang: Language,
   scenario: PromptScenario,
   config: ApiConfig,
-  signal?: AbortSignal
-): Promise<{ result: PromptDiagnosisResult; latencyMs: number; model: string }> {
+  signal?: AbortSignal,
+  options?: {
+    strictness?: ConstraintStrictness;
+    attachments?: PromptAttachment[];
+    execMode?: AttachmentExecMode;
+    sendImages?: boolean;
+  }
+): Promise<{ result: PromptDiagnosisResult; latencyMs: number; model: string; visionFallback?: boolean }> {
   const started = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  const rawContent = await postChatCompletion(
-    config,
-    [
-      { role: 'system', content: buildPromptLintSystemPrompt(scenario, lang) },
-      { role: 'user', content: buildPromptLintUserPrompt(text, scenario, lang) },
-    ],
-    0.2,
-    signal
-  );
+  const promptOpts = {
+    strictness: options?.strictness,
+    attachments: options?.attachments,
+    execMode: options?.execMode,
+  };
+  const systemText = buildPromptLintSystemPrompt(scenario, lang, promptOpts);
+  const userText = buildPromptLintUserPrompt(text, scenario, lang, promptOpts);
+  const imageAtts =
+    options?.sendImages !== false
+      ? (options?.attachments ?? []).filter((a) => a.kind === 'image' && Boolean(a.previewDataUrl))
+      : [];
+
+  let rawContent: string;
+  let visionFallback = false;
+
+  if (imageAtts.length > 0) {
+    const multimodalContent: ChatMessageContent = [
+      { type: 'text', text: userText },
+      ...imageAtts.slice(0, 6).map((img) => ({
+        type: 'image_url' as const,
+        image_url: { url: img.previewDataUrl! },
+      })),
+    ];
+    try {
+      rawContent = await postChatCompletion(
+        config,
+        [
+          { role: 'system', content: systemText },
+          { role: 'user', content: multimodalContent },
+        ],
+        0.2,
+        signal
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (
+        !signal?.aborted &&
+        /HTTP 4(?:00|15|22)|image|vision|multimodal|content.*array|expected string|unsupported/i.test(msg)
+      ) {
+        visionFallback = true;
+        rawContent = await postChatCompletion(
+          config,
+          [
+            { role: 'system', content: systemText },
+            { role: 'user', content: userText },
+          ],
+          0.2,
+          signal
+        );
+      } else {
+        throw err;
+      }
+    }
+  } else {
+    rawContent = await postChatCompletion(
+      config,
+      [
+        { role: 'system', content: systemText },
+        { role: 'user', content: userText },
+      ],
+      0.2,
+      signal
+    );
+  }
+
   const result = parsePromptLintJson(rawContent, lang);
   const ended = typeof performance !== 'undefined' ? performance.now() : Date.now();
   return {
-    result,
+    result: {
+      ...result,
+      constraint_strictness: options?.strictness ?? result.constraint_strictness,
+      ...(options?.attachments?.length
+        ? { attachment_exec_mode: options?.execMode ?? 'confirm_first' }
+        : {}),
+    },
     latencyMs: Math.max(1, Math.round(ended - started)),
     model: config.model.trim(),
+    ...(visionFallback ? { visionFallback: true } : {}),
   };
 }
 

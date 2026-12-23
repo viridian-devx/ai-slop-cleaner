@@ -282,6 +282,7 @@ export function parsePromptLintJson(rawOutput: string, lang: Language): PromptDi
 
   const detected_inputs = toStringArray(parsed.detected_inputs);
   const detected_outputs = toStringArray(parsed.detected_outputs);
+  const suggested_constraints = toStringArray(parsed.suggested_constraints).slice(0, 6);
 
   let requirements: RequirementAnalysis | undefined;
   if (parsed.requirements && typeof parsed.requirements === 'object' && !Array.isArray(parsed.requirements)) {
@@ -334,6 +335,7 @@ export function parsePromptLintJson(rawOutput: string, lang: Language): PromptDi
     ...(optimized_detailed ? { optimized_detailed } : {}),
     ...(detected_inputs.length > 0 ? { detected_inputs } : {}),
     ...(detected_outputs.length > 0 ? { detected_outputs } : {}),
+    ...(suggested_constraints.length > 0 ? { suggested_constraints } : {}),
     ...(requirements ? { requirements } : {}),
   };
 }

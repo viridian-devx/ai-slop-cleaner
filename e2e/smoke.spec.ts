@@ -96,9 +96,29 @@ test.describe('Layer 3 · AntiSlop Studio v1.2.0 E2E smoke', () => {
     await page.getByRole('button', { name: '普通版', exact: true }).click();
     await expect(page.locator('[data-tool="promptlint"]')).toContainText('输出：');
     await page.getByRole('button', { name: '详细版', exact: true }).click();
+    await expect(page.locator('[data-tool="promptlint"]')).toContainText('## 输出规范');
+    await expect(page.locator('[data-tool="promptlint"]')).not.toContainText('## 交付前自检');
+    await page.getByRole('button', { name: '严谨', exact: true }).click();
+    await page.getByRole('button', { name: /诊断并优化/ }).click();
     await expect(page.locator('[data-tool="promptlint"]')).toContainText('## 交付前自检');
     await page.getByRole('button', { name: '需求分析', exact: true }).click();
     await expect(page.locator('[data-tool="promptlint"]')).toContainText('任务类型');
+    // Multi-file attachment + A confirm-first workflow check at 960x660
+    const fileInput = page.locator('[data-tool="promptlint"] input[type="file"]');
+    await fileInput.setInputFiles({
+      name: '需求说明.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('分4个部统计出行方式和头盔佩戴情况，再汇总全园。', 'utf-8'),
+    });
+    await expect(page.locator('[data-tool="promptlint"]')).toContainText('需求说明.txt');
+    await expect(page.locator('[data-tool="promptlint"]')).toContainText('A 先确认再做');
+    await page.getByRole('textbox').fill('按附件处理');
+    await page.getByRole('button', { name: /诊断并优化/ }).click();
+    await page.getByRole('button', { name: '普通版', exact: true }).click();
+    await expect(page.locator('[data-tool="promptlint"]')).toContainText('需求说明.txt');
+    await expect(page.locator('[data-tool="promptlint"]')).toContainText('先确认再做');
+    // Clear attachment before checking clean single-prompt ASR case below
+    await page.getByRole('button', { name: 'Remove 需求说明.txt' }).click();
     const plDims = await page.evaluate(() => ({
       scrollW: document.documentElement.scrollWidth,
       clientW: document.documentElement.clientWidth,

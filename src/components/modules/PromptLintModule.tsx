@@ -7,15 +7,20 @@ import {
   Copy,
   Download,
   Eraser,
+  FileText,
   HelpCircle,
+  Image as ImageIcon,
   ListChecks,
   Loader2,
+  Paperclip,
+  Plus,
   RotateCcw,
   Send,
   Target,
   TriangleAlert,
   Upload,
   Wand2,
+  X,
   XCircle,
   Zap,
 } from 'lucide-react';
@@ -28,6 +33,14 @@ import {
   countSyntaxWarnings,
   extractConflictPairs,
 } from '../../core/promptlint/diagnostics';
+import {
+  ATTACHMENT_ROLE_LABELS,
+  MAX_ATTACHMENTS,
+  SUPPORTED_ATTACHMENT_ACCEPT,
+  buildAttachmentManifestLines,
+  formatFileSize,
+  parseAttachmentFile,
+} from '../../core/promptlint/fileExtract';
 import {
   CONSTRAINT_CHIPS,
   applyHintFix,
@@ -45,10 +58,14 @@ import { buildThreeTierOutputs, runLocalDiagnosis } from '../../core/promptlint/
 import { runLocalLint } from '../../core/promptlint/rules';
 import { estimateTokens, extractPlaceholders } from '../../core/promptlint/tokens';
 import type {
+  AttachmentExecMode,
+  AttachmentRole,
+  ConstraintStrictness,
   DiagnosisResult,
   ExamplePrompt,
   IssueType,
   LocalHint,
+  PromptAttachment,
   PromptIssue,
   Scenario,
 } from '../../core/promptlint/types';
@@ -107,6 +124,14 @@ interface PromptLintModuleProps {
   isRunning: boolean;
   fallbackError: string | null;
   examples: ExamplePrompt[];
+  attachments: PromptAttachment[];
+  strictness: ConstraintStrictness;
+  execMode: AttachmentExecMode;
+  sendImages: boolean;
+  onChangeAttachments: (next: PromptAttachment[]) => void;
+  onChangeStrictness: (next: ConstraintStrictness) => void;
+  onChangeExecMode: (next: AttachmentExecMode) => void;
+  onChangeSendImages: (next: boolean) => void;
   onChangeText: (v: string) => void;
   onChangeScenario: (s: Scenario) => void;
   onChangeEngine: (e: EngineMode) => void;
@@ -130,6 +155,14 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
   isRunning,
   fallbackError,
   examples,
+  attachments,
+  strictness,
+  execMode,
+  sendImages,
+  onChangeAttachments,
+  onChangeStrictness,
+  onChangeExecMode,
+  onChangeSendImages,
   onChangeText,
   onChangeScenario,
   onChangeEngine,
@@ -149,12 +182,16 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
   const [dismissedIntent, setDismissedIntent] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [attLoading, setAttLoading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
+  const hasAttachments = attachments.length > 0;
+  const hasImageAttachments = attachments.some((a) => a.kind === 'image');
+
   const liveHints = useMemo(
-    () => runLocalLint(text, scenario, lang),
-    [text, scenario, lang]
+    () => runLocalLint(text, scenario, lang, { hasAttachments, strictness }),
+    [text, scenario, lang, hasAttachments, strictness]
   );
   const liveTokens = useMemo(() => estimateTokens(text), [text]);
   const detectedLang = useMemo(
@@ -163,18 +200,19 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
   );
   const showMismatch = text.trim().length >= 24 && detectedLang !== null && detectedLang !== lang;
   const crossIntent = useMemo(() => {
+    if (hasAttachments) return null;
     const det = detectCrossIntent(text, 'promptlint');
     if (!det || dismissedIntent === text.slice(0, 60)) return null;
     return det;
-  }, [text, dismissedIntent]);
+  }, [text, dismissedIntent, hasAttachments]);
   const conflictCount = useMemo(() => countConflictHints(liveHints), [liveHints]);
   const syntaxWarnCount = useMemo(() => countSyntaxWarnings(text), [text]);
   const liveIo = useMemo(() => {
-    if (!text.trim()) return null;
+    if (!text.trim() && !hasAttachments) return null;
     const plLocale = detectPromptLocale(text, lang);
     const slots = extractPromptSlots(text, text, scenario, plLocale);
-    return detectIoProfile(text, scenario, slots.intent, plLocale);
-  }, [text, scenario, lang]);
+    return detectIoProfile(text, scenario, slots.intent, plLocale, { hasAttachments });
+  }, [text, scenario, lang, hasAttachments]);
   const resolvedTiers = useMemo(() => {
     if (!result) return null;
     const needsFallback =
@@ -182,9 +220,14 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
       !result.optimized_detailed ||
       !result.detected_inputs ||
       !result.detected_outputs ||
-      !result.requirements;
+      !result.requirements ||
+      !result.suggested_constraints;
     const built = needsFallback
-      ? buildThreeTierOutputs(analyzedInput || text, scenario, lang, result.optimized_concise)
+      ? buildThreeTierOutputs(analyzedInput || text, scenario, lang, result.optimized_concise, {
+          strictness,
+          attachments,
+          execMode,
+        })
       : null;
     return {
       concise: result.optimized_concise,
@@ -193,8 +236,9 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
       inputs: result.detected_inputs ?? built?.detectedInputs ?? [],
       outputs: result.detected_outputs ?? built?.detectedOutputs ?? [],
       requirements: result.requirements ?? built?.requirements ?? null,
+      suggestedConstraints: result.suggested_constraints ?? built?.suggestedConstraints ?? [],
     };
-  }, [result, analyzedInput, text, scenario, lang]);
+  }, [result, analyzedInput, text, scenario, lang, strictness, attachments, execMode]);
   const checklist = useMemo(
     () => (result ? buildExecutabilityChecklist(analyzedInput, result.issues, lang) : []),
     [result, analyzedInput, lang]
@@ -276,10 +320,56 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
     }
   };
 
-  const handleFile = async (file: File) => {
-    const content = await file.text();
-    onChangeText(content);
-    onNotify(`${t.toast.fileLoaded}: ${file.name}`, 'info');
+  const handleAttachFiles = async (fileList: FileList | File[]) => {
+    const arr = Array.from(fileList);
+    if (arr.length === 0) return;
+    const remaining = MAX_ATTACHMENTS - attachments.length;
+    if (remaining <= 0) {
+      onNotify(t.promptlint.attachLimit, 'warning');
+      return;
+    }
+    const batch = arr.slice(0, remaining);
+    if (arr.length > remaining) onNotify(t.promptlint.attachLimit, 'warning');
+
+    setAttLoading(true);
+    try {
+      const parsed = await Promise.all(batch.map((f) => parseAttachmentFile(f, lang)));
+      onChangeAttachments([...attachments, ...parsed]);
+      const errCount = parsed.filter((p) => p.status === 'error').length;
+      const scanCount = parsed.filter((p) => p.status === 'scanned_pdf').length;
+      const summary = parsed.map((p) => p.name).join(', ');
+      if (errCount > 0) {
+        onNotify(`${t.toast.fileLoaded}: ${summary} (${errCount} ${t.promptlint.attachError})`, 'warning');
+      } else if (scanCount > 0) {
+        onNotify(`${t.toast.fileLoaded}: ${summary} (${t.promptlint.attachScanned})`, 'info');
+      } else {
+        onNotify(`${t.toast.fileLoaded}: ${summary}`, 'success');
+      }
+    } finally {
+      setAttLoading(false);
+    }
+  };
+
+  const handleTextareaPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    const imageFiles: File[] = [];
+    for (const item of Array.from(items)) {
+      if (item.kind === 'file' && item.type.startsWith('image/')) {
+        const f = item.getAsFile();
+        if (f) {
+          const ext = (f.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+          imageFiles.push(
+            new File([f], `screenshot-${Date.now().toString().slice(-4)}.${ext}`, { type: f.type }),
+          );
+        }
+      }
+    }
+    if (imageFiles.length > 0) {
+      e.preventDefault();
+      void handleAttachFiles(imageFiles);
+      onNotify(t.promptlint.attachPastedImage, 'info');
+    }
   };
 
   const handleCopy = async (value: string) => {
@@ -293,11 +383,19 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
 
   const handleCopyWebAi = async () => {
     const trimmed = text.trim();
-    if (!trimmed) {
+    if (!trimmed && !hasAttachments) {
       onNotify(t.toast.noText, 'warning');
       return;
     }
-    const bundle = buildMetaPromptBundle(trimmed, scenario, lang);
+    const baseText =
+      trimmed ||
+      (lang === 'zh'
+        ? '请按附带文件的要求处理。'
+        : 'Follow the instructions in the attached files.');
+    const attLines = hasAttachments
+      ? `\n\n${lang === 'zh' ? '附带文件清单：' : 'Attached files:'}\n${buildAttachmentManifestLines(attachments, lang).join('\n')}`
+      : '';
+    const bundle = buildMetaPromptBundle(`${baseText}${attLines}`, scenario, lang);
     try {
       await navigator.clipboard.writeText(bundle);
       onNotify(t.promptlint.webAiCopied, 'success');
@@ -314,7 +412,7 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
       onNotify(t.promptlint.noFixable, 'info');
       return;
     }
-    const nextRes = runLocalDiagnosis(fixed, scenario, lang);
+    const nextRes = runLocalDiagnosis(fixed, scenario, lang, { strictness, attachments, execMode });
     onApplyLocalUpdate(fixed, nextRes, before);
     setTab('diff');
     setDiffTarget('concise');
@@ -331,7 +429,7 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
     const before = text;
     const next = applyHintFix(before, scenario, hint, lang);
     if (next === before) return;
-    const nextRes = runLocalDiagnosis(next, scenario, lang);
+    const nextRes = runLocalDiagnosis(next, scenario, lang, { strictness, attachments, execMode });
     onApplyLocalUpdate(next, nextRes, before);
   };
 
@@ -342,8 +440,16 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
       onNotify(t.promptlint.manualHint, 'info');
       return;
     }
-    const nextRes = runLocalDiagnosis(next, scenario, lang);
+    const nextRes = runLocalDiagnosis(next, scenario, lang, { strictness, attachments, execMode });
     onApplyLocalUpdate(next, nextRes, before);
+  };
+
+  const handleAppendConstraint = (constraint: string) => {
+    const clean = constraint.trim();
+    if (!clean || text.includes(clean)) return;
+    const next = text.trim() ? `${text.trim()}\n- ${clean}` : `- ${clean}`;
+    onChangeText(next);
+    onNotify(t.promptlint.suggestedAdded, 'info');
   };
 
   const handleToggleChip = (chipId: string) => {
@@ -364,6 +470,7 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
       detected_inputs: resolvedTiers.inputs,
       detected_outputs: resolvedTiers.outputs,
       requirements: resolvedTiers.requirements ?? undefined,
+      suggested_constraints: resolvedTiers.suggestedConstraints,
     };
     const md = generatePromptLintMarkdown(analyzedInput, scenario, enriched, lang);
     downloadTextFile(`promptlint-${Date.now()}.md`, md, 'text/markdown;charset=utf-8');
@@ -455,8 +562,7 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
           onDrop={(e) => {
             e.preventDefault();
             setDragging(false);
-            const f = e.dataTransfer.files?.[0];
-            if (f) void handleFile(f);
+            if (e.dataTransfer.files?.length) void handleAttachFiles(e.dataTransfer.files);
           }}
         >
           {dragging && (
@@ -492,19 +598,28 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
               <input
                 ref={fileRef}
                 type="file"
-                accept=".txt,.md,.markdown"
+                multiple
+                accept={SUPPORTED_ATTACHMENT_ACCEPT}
                 className="hidden"
                 onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) void handleFile(f);
+                  if (e.target.files?.length) void handleAttachFiles(e.target.files);
                   e.target.value = '';
                 }}
               />
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
+                title={t.promptlint.attachHint}
+                className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium text-ink-secondary hover:bg-elevated hover:text-ink"
+              >
+                <Paperclip className="h-3.5 w-3.5" />
+                <span className="hidden lg:inline">{t.promptlint.attachBtn}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
                 title={t.common.importFile}
-                className="rounded p-1.5 text-ink-muted hover:bg-elevated hover:text-ink"
+                className="rounded p-1.5 text-ink-muted hover:bg-elevated hover:text-ink lg:hidden"
               >
                 <Upload className="h-3.5 w-3.5" />
               </button>
@@ -519,7 +634,7 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
               <button
                 type="button"
                 onClick={onClear}
-                disabled={!text}
+                disabled={!text && !hasAttachments}
                 title={t.common.clear}
                 className="rounded p-1.5 text-ink-muted hover:bg-elevated hover:text-ink disabled:opacity-35"
               >
@@ -564,13 +679,134 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
             </div>
           )}
 
+          {/* Multi-file Attachment Tray (PDF / Word .docx / Screenshots / Text) */}
+          {(hasAttachments || attLoading) && (
+            <div className="shrink-0 space-y-2 border-b border-line bg-elevated/35 px-6 py-2.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {attachments.map((att) => (
+                  <div
+                    key={att.id}
+                    className={`flex max-w-full items-center gap-1.5 rounded-md border bg-surface px-2 py-1 text-[11px] ${
+                      att.status === 'error'
+                        ? 'border-rose-500/35'
+                        : att.status === 'scanned_pdf'
+                          ? 'border-amber-500/40'
+                          : 'border-line'
+                    }`}
+                  >
+                    {att.kind === 'image' && att.previewDataUrl ? (
+                      <img
+                        src={att.previewDataUrl}
+                        alt={att.name}
+                        className="h-5 w-5 shrink-0 rounded object-cover"
+                      />
+                    ) : att.kind === 'image' ? (
+                      <ImageIcon className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
+                    ) : (
+                      <FileText className="h-3.5 w-3.5 shrink-0 pl-accent-text" />
+                    )}
+                    <span title={att.error ?? att.name} className="max-w-[130px] truncate font-medium text-ink">
+                      {att.name}
+                    </span>
+                    <span className="shrink-0 font-mono text-[10px] text-ink-muted">
+                      {att.status === 'ready'
+                        ? `${att.pageCount ? `${att.pageCount}p · ` : ''}${att.charCount} ${t.common.chars}${att.truncated ? ` (${t.promptlint.attachTruncated})` : ''}`
+                        : att.status === 'scanned_pdf'
+                          ? t.promptlint.attachScanned
+                          : att.status === 'image_only'
+                            ? formatFileSize(att.sizeBytes)
+                            : t.promptlint.attachError}
+                    </span>
+                    <select
+                      value={att.role}
+                      aria-label={`${att.name} role`}
+                      onChange={(e) => {
+                        const nextRole = e.target.value as AttachmentRole;
+                        onChangeAttachments(
+                          attachments.map((a) => (a.id === att.id ? { ...a, role: nextRole } : a))
+                        );
+                      }}
+                      className="rounded border border-line bg-canvas px-1 py-0.5 text-[10px] text-ink-secondary focus:border-accent focus:outline-none"
+                    >
+                      {(Object.keys(ATTACHMENT_ROLE_LABELS[lang]) as AttachmentRole[]).map((role) => (
+                        <option key={role} value={role}>
+                          {ATTACHMENT_ROLE_LABELS[lang][role]}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => onChangeAttachments(attachments.filter((a) => a.id !== att.id))}
+                      aria-label={`Remove ${att.name}`}
+                      className="rounded p-0.5 text-ink-muted hover:bg-elevated hover:text-ink"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                ))}
+                {attLoading && (
+                  <span className="inline-flex items-center gap-1 text-[11px] text-ink-muted">
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                    {t.promptlint.attachParsing}
+                  </span>
+                )}
+              </div>
+
+              {hasAttachments && (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-ink-muted">{t.promptlint.attachExecLabel}:</span>
+                    <button
+                      type="button"
+                      onClick={() => onChangeExecMode('confirm_first')}
+                      className={`rounded border px-2 py-0.5 font-medium transition ${
+                        execMode === 'confirm_first'
+                          ? 'pl-accent-border pl-accent-soft pl-accent-text'
+                          : 'border-line bg-surface text-ink-secondary hover:text-ink'
+                      }`}
+                    >
+                      {t.promptlint.attachExecConfirm}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onChangeExecMode('direct')}
+                      className={`rounded border px-2 py-0.5 font-medium transition ${
+                        execMode === 'direct'
+                          ? 'pl-accent-border pl-accent-soft pl-accent-text'
+                          : 'border-line bg-surface text-ink-secondary hover:text-ink'
+                      }`}
+                    >
+                      {t.promptlint.attachExecDirect}
+                    </button>
+                  </div>
+
+                  {hasImageAttachments && (
+                    <label
+                      title={t.promptlint.attachVisionNote}
+                      className="inline-flex cursor-pointer items-center gap-1.5 text-[10.5px] text-ink-secondary"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={sendImages}
+                        onChange={(e) => onChangeSendImages(e.target.checked)}
+                        className="h-3 w-3 rounded border-line"
+                      />
+                      <span>{t.promptlint.attachSendImages}</span>
+                    </label>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Monospace prompt input inside warm paper surface */}
           <textarea
             ref={textareaRef}
             value={text}
             onChange={(e) => onChangeText(e.target.value)}
+            onPaste={handleTextareaPaste}
             spellCheck={false}
-            placeholder={t.promptlint.placeholder}
+            placeholder={`${t.promptlint.placeholder}\n${t.promptlint.attachHint}`}
             className="min-h-0 flex-1 resize-none bg-transparent px-6 py-5 font-mono text-[13px] leading-[1.78] text-ink placeholder:text-ink-muted/70 focus:outline-none"
           />
 
@@ -666,16 +902,40 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
               )}
               {liveIo && (
                 <span className="hidden rounded border border-line bg-elevated/60 px-1.5 py-0.5 text-[10px] text-ink-secondary sm:inline">
-                  {t.promptlint.ioInputLabel}:{liveIo.inputs.length} → {t.promptlint.ioOutputLabel}:{liveIo.outputs.length || 1}
+                  {t.promptlint.ioInputLabel}:{hasAttachments ? attachments.length : liveIo.inputs.length} → {t.promptlint.ioOutputLabel}:{liveIo.outputs.length || 1}
                 </span>
               )}
+              {/* Constraint Restraint dial: Relaxed / Balanced / Strict */}
+              <div className="inline-flex items-center rounded border border-line bg-canvas p-0.5 text-[10px]">
+                {(
+                  [
+                    { id: 'relaxed', label: t.promptlint.strictnessRelaxed, tip: t.promptlint.strictnessRelaxedTip },
+                    { id: 'balanced', label: t.promptlint.strictnessBalanced, tip: t.promptlint.strictnessBalancedTip },
+                    { id: 'strict', label: t.promptlint.strictnessStrict, tip: t.promptlint.strictnessStrictTip },
+                  ] as Array<{ id: ConstraintStrictness; label: string; tip: string }>
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    title={item.tip}
+                    onClick={() => onChangeStrictness(item.id)}
+                    className={`rounded px-1.5 py-0.5 font-sans font-medium transition ${
+                      strictness === item.id
+                        ? 'pl-accent-soft pl-accent-text'
+                        : 'text-ink-muted hover:text-ink'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => void handleCopyWebAi()}
-                disabled={!text.trim()}
+                disabled={!text.trim() && !hasAttachments}
                 className="inline-flex h-8 items-center gap-1.5 rounded border border-line bg-canvas px-3 text-[12px] font-medium text-ink-secondary transition hover:border-line-strong hover:text-ink disabled:opacity-40"
               >
                 <Send className="h-3.5 w-3.5" />
@@ -914,6 +1174,37 @@ export const PromptLintModule: React.FC<PromptLintModuleProps> = ({
                     <div className="flex-1 rounded-lg border border-line bg-surface p-5 font-mono text-[13px] leading-[1.82] text-ink whitespace-pre-wrap break-words">
                       {resolvedTiers[tab]}
                     </div>
+                    {resolvedTiers.suggestedConstraints.length > 0 && (
+                      <div className="rounded-lg border border-dashed border-line-strong bg-elevated/35 p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                          <span className="font-semibold text-ink-secondary">
+                            {t.promptlint.suggestedTitle}
+                          </span>
+                          <span className="text-ink-muted">{t.promptlint.suggestedHint}</span>
+                        </div>
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {resolvedTiers.suggestedConstraints.map((sc) => {
+                            const alreadyIn = text.includes(sc);
+                            return (
+                              <button
+                                key={sc}
+                                type="button"
+                                disabled={alreadyIn}
+                                onClick={() => handleAppendConstraint(sc)}
+                                className={`inline-flex max-w-full items-center gap-1 rounded border px-2 py-1 text-left text-[11px] transition ${
+                                  alreadyIn
+                                    ? 'border-sage/35 bg-sage-soft text-sage'
+                                    : 'border-line bg-surface text-ink-secondary hover:border-accent hover:text-ink'
+                                }`}
+                              >
+                                <Plus className="h-3 w-3 shrink-0" />
+                                <span className="truncate">{sc}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 

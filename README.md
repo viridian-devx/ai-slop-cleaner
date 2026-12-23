@@ -29,7 +29,7 @@ AntiSlop Studio unifies four complementary tools behind a single editorial sideb
 - **Bilingual (`中 / EN`)**: Instant UI, rule dictionary, analyzer lexicon, demos (12 built-in: 2 ZH + 2 EN per module), and prompt switching.
 - **Interactive Offset-Based Red-Pen Markup (`redPen.ts`)**: Click red strikethroughs or sage edits in **Slop Cleaner** to restore or re-cut deterministically without offset drift; amber wavy notes stay non-destructive; cleaned text, compression ratio, and Fact Guard update live.
 - **Shared Fact Guard Bar (`factGuard.ts`)**: Mounted across **Slop Cleaner**, **Humanizer**, and **Grammar Check** — allows thousands-comma/space equivalence while flagging altered numbers, dropped units, or truncated URL query parameters.
-- **Prompt Lint v1.2 Differentiation**: Scoped blueprint compiler styling (`data-tool="promptlint"`) vs editorial red-pen styling (`data-tool="slopclean"`), 4-item executability checklist, `↔` Conflict Pair Cards (length, cross-unit duration, pure JSON + prose, language mode, verbatim vs rewrite, examples, source-only vs web, numbering, mid-prompt reversal), incomplete-task score cap (`≤ 48`), dirty-safe bilingual demo sync, and dismissible cross-intent handoff banners.
+- **Prompt Lint v1.2 Differentiation**: Scoped blueprint compiler styling (`data-tool="promptlint"`) vs editorial red-pen styling (`data-tool="slopclean"`), 4-item executability checklist, `↔` Conflict Pair Cards, incomplete-task score cap (`≤ 48`), **local multi-file attachment reader (`pdfjs-dist` + `mammoth` + screenshot paste/vision fallback)** with **`A Confirm first` / `B Direct`** workflow, **Constraint Restraint dial (`Relaxed / Balanced / Strict`)** with decoupled **Optional Guardrails**, dirty-safe bilingual demo sync, and dismissible cross-intent handoff banners.
 - **Desktop & Power Tools**: Custom rules (plain/regex, JSON import/export) + whitelist, saved multi-provider profiles, Ollama model auto-detection, session-only API key option, cross-module local history drawer (FIFO cap 50, pinned/searchable), `Ctrl/Cmd+K` command palette, `React.lazy` chunk splitting (zero `>500 kB` warnings), per-module `AbortController` + race guards, drag-and-drop file import, and Markdown/TXT exports.
 
 ---
@@ -133,7 +133,7 @@ Use the **native desktop installer** from Releases so requests flow through Taur
 ```bash
 npm install
 npm run dev          # http://localhost:1420
-npm test             # Vitest Layer 1 + Layer 2 tests (197 tests across 19 files)
+npm test             # Vitest Layer 1 + Layer 2 tests (204 tests across 20 files)
 npm run test:e2e     # Playwright Layer 3 smoke suite (3 tests via local Chrome)
 npm run lint         # TypeScript check (tsc --noEmit)
 npm run build        # Production web bundle (zero >500 kB chunk warnings)

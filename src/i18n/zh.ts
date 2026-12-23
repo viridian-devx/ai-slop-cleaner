@@ -160,6 +160,30 @@ export interface Messages {
     reqCopyQuestions: string;
     reqQuestionsCopied: string;
     reqEmpty: string;
+    attachBtn: string;
+    attachHint: string;
+    attachParsing: string;
+    attachLimit: string;
+    attachScanned: string;
+    attachImageOnly: string;
+    attachError: string;
+    attachTruncated: string;
+    attachExecLabel: string;
+    attachExecConfirm: string;
+    attachExecDirect: string;
+    attachSendImages: string;
+    attachVisionNote: string;
+    attachPastedImage: string;
+    strictnessLabel: string;
+    strictnessRelaxed: string;
+    strictnessBalanced: string;
+    strictnessStrict: string;
+    strictnessRelaxedTip: string;
+    strictnessBalancedTip: string;
+    strictnessStrictTip: string;
+    suggestedTitle: string;
+    suggestedHint: string;
+    suggestedAdded: string;
     ioDetectedLabel: string;
     ioInputLabel: string;
     ioOutputLabel: string;
@@ -268,6 +292,7 @@ export interface Messages {
     pasteFailed: string;
     llmFallback: string;
     ollamaOfflineFallback: string;
+    visionFallback: string;
     handedOff: string;
     rulesImported: string;
     rulesImportFailed: string;
@@ -453,6 +478,30 @@ export const zh: Messages = {
     reqCopyQuestions: '复制追问',
     reqQuestionsCopied: '已复制追问清单，可直接发回对方确认',
     reqEmpty: '暂未提取到结构化需求条目，可先点击「诊断并优化」刷新。',
+    attachBtn: '附加文件',
+    attachHint: '支持 PDF / Word(.docx) / 截图 / TXT / MD / CSV，拖入或 Ctrl+V 贴图（本地解析，不覆盖正文）',
+    attachParsing: '正在本地读取…',
+    attachLimit: '最多同时附加 12 个文件',
+    attachScanned: '扫描件/纯图',
+    attachImageOnly: '截图',
+    attachError: '读取失败',
+    attachTruncated: '已节选',
+    attachExecLabel: '执行方式',
+    attachExecConfirm: 'A 先确认再做',
+    attachExecDirect: 'B 直接执行',
+    attachSendImages: '附带截图给视觉模型',
+    attachVisionNote: '当前端点若不支持看图将自动降级为纯文本',
+    attachPastedImage: '已添加剪贴板截图',
+    strictnessLabel: '约束',
+    strictnessRelaxed: '克制',
+    strictnessBalanced: '均衡',
+    strictnessStrict: '严谨',
+    strictnessRelaxedTip: '松：不擅自加字数/条数/自检墙，最适合多文件任务',
+    strictnessBalancedTip: '均衡：仅保留必要边界与输出形态，不编造死数字',
+    strictnessStrictTip: '严：完整工程契约与交付前自检',
+    suggestedTitle: '可选附加约束',
+    suggestedHint: '默认未塞进正文，点 + 才追加',
+    suggestedAdded: '已追加到左侧编辑区',
     ioDetectedLabel: '输入输出识别',
     ioInputLabel: '输入',
     ioOutputLabel: '输出',
@@ -561,6 +610,7 @@ export const zh: Messages = {
     pasteFailed: '剪贴板读取受限，请直接 Ctrl+V 粘贴',
     llmFallback: '模型调用失败，已自动回退至本地规则引擎',
     ollamaOfflineFallback: '未检测到本地模型服务，已静默使用本地规则引擎',
+    visionFallback: '当前模型不支持看图，已自动以纯文本+附件清单重试',
     handedOff: '已带入目标模块',
     rulesImported: '已导入规则',
     rulesImportFailed: '规则文件格式无效',

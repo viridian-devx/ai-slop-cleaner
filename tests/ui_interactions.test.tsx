@@ -229,7 +229,14 @@ describe('Layer 2 · Component & App interaction tests', () => {
     expect(await screen.findByText(/普通版：平衡日常可用/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '详细版' }));
+    expect(await screen.findByText(/## 输出规范/)).toBeInTheDocument();
+    // Default 'balanced' restraint must NOT dump unrequested self-check walls
+    expect(screen.queryByText(/## 交付前自检/)).not.toBeInTheDocument();
+    expect(screen.getByText(/可选附加约束/)).toBeInTheDocument();
+
+    // Switching explicitly to '严谨' restores full contract with self-checks
+    fireEvent.click(screen.getByRole('button', { name: '严谨' }));
+    fireEvent.click(screen.getByRole('button', { name: /诊断并优化/ }));
     expect(await screen.findByText(/## 交付前自检/)).toBeInTheDocument();
-    expect(screen.getByText(/## 输出规范/)).toBeInTheDocument();
   });
 });

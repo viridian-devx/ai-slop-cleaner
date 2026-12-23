@@ -29,8 +29,11 @@ import { EXAMPLE_PROMPTS } from './core/promptlint/examples';
 import { detectPromptLocale } from './core/promptlint/i18n';
 import { runLocalDiagnosis } from './core/promptlint/localAnalyzer';
 import type {
+  AttachmentExecMode,
+  ConstraintStrictness,
   DiagnosisResult as PromptDiagnosisResult,
   ExamplePrompt,
+  PromptAttachment,
   Scenario as PromptScenario,
 } from './core/promptlint/types';
 import { detectLanguage } from './core/slopRules';
@@ -144,6 +147,11 @@ export default function App() {
   const [plFallback, setPlFallback] = useState<string | null>(null);
   const [plDemoId, setPlDemoId] = useState<string | null>(null);
   const [plDirty, setPlDirty] = useState(false);
+  const [plAttachments, setPlAttachments] = useState<PromptAttachment[]>([]);
+  const [plStrictness, setPlStrictness] = useState<ConstraintStrictness>('balanced');
+  const [plExecMode, setPlExecMode] = useState<AttachmentExecMode>('confirm_first');
+  const [plSendImages, setPlSendImages] = useState(true);
+  const plStrictnessTouched = useRef(false);
 
   // Overlays
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -407,22 +415,42 @@ export default function App() {
 
   // ---- Run Prompt Lint ----
   const runPromptLint = useCallback(async () => {
-    if (!plText.trim()) {
+    const trimmed = plText.trim();
+    if (!trimmed && plAttachments.length === 0) {
       notify(t.toast.noText, 'warning');
       return;
     }
+    const effectiveInput =
+      trimmed ||
+      (lang === 'zh'
+        ? '请按附带文件的要求处理。'
+        : 'Follow the instructions in the attached files.');
     const { id, signal } = beginRequest('promptlint');
     setPlRunning(true);
     setPlFallback(null);
-    const trimmed = plText.trim();
-    const effectiveLang = trimmed.length >= 16 ? detectPromptLocale(trimmed, lang) : lang;
+    const effectiveLang = effectiveInput.length >= 16 ? detectPromptLocale(effectiveInput, lang) : lang;
 
     if (shouldTryLlm) {
       try {
-        const resp = await runPromptLintLlm(trimmed, effectiveLang, plScenario, activeProfile.config, signal);
+        const resp = await runPromptLintLlm(
+          effectiveInput,
+          effectiveLang,
+          plScenario,
+          activeProfile.config,
+          signal,
+          {
+            strictness: plStrictness,
+            attachments: plAttachments,
+            execMode: plExecMode,
+            sendImages: plSendImages,
+          }
+        );
         if (reqIdRef.current.promptlint !== id) return;
+        if (resp.visionFallback) {
+          notify(t.toast.visionFallback, 'info');
+        }
         setPlResult(resp.result);
-        setPlAnalyzed(trimmed);
+        setPlAnalyzed(effectiveInput);
         setPlEngine('llm');
         setPlModel(resp.model);
         setPlDirty(true);
@@ -430,11 +458,11 @@ export default function App() {
           id: `h-${Date.now()}`,
           module: 'promptlint',
           timestamp: Date.now(),
-          title: trimmed.slice(0, 32).replace(/\s+/g, ' '),
+          title: effectiveInput.slice(0, 32).replace(/\s+/g, ' '),
           language: effectiveLang,
           engine: 'llm',
           primaryMetric: resp.result.score,
-          inputText: trimmed,
+          inputText: effectiveInput,
           promptResult: resp.result,
           promptScenario: plScenario,
         });
@@ -452,9 +480,13 @@ export default function App() {
     }
 
     if (reqIdRef.current.promptlint !== id) return;
-    const localRes = runLocalDiagnosis(trimmed, plScenario, effectiveLang);
+    const localRes = runLocalDiagnosis(effectiveInput, plScenario, effectiveLang, {
+      strictness: plStrictness,
+      attachments: plAttachments,
+      execMode: plExecMode,
+    });
     setPlResult(localRes);
-    setPlAnalyzed(trimmed);
+    setPlAnalyzed(effectiveInput);
     setPlEngine('local');
     setPlModel(undefined);
     setPlDirty(true);
@@ -462,16 +494,16 @@ export default function App() {
       id: `h-${Date.now()}`,
       module: 'promptlint',
       timestamp: Date.now(),
-      title: trimmed.slice(0, 32).replace(/\s+/g, ' '),
+      title: effectiveInput.slice(0, 32).replace(/\s+/g, ' '),
       language: effectiveLang,
       engine: 'local',
       primaryMetric: localRes.score,
-      inputText: trimmed,
+      inputText: effectiveInput,
       promptResult: localRes,
       promptScenario: plScenario,
     });
     setPlRunning(false);
-  }, [activeProfile.config, lang, notify, plScenario, plText, pushHistory, settings.engineMode, shouldTryLlm, t.toast.llmFallback, t.toast.noText, t.toast.ollamaOfflineFallback]);
+  }, [activeProfile.config, lang, notify, plAttachments, plExecMode, plScenario, plSendImages, plStrictness, plText, pushHistory, settings.engineMode, shouldTryLlm, t.toast.llmFallback, t.toast.noText, t.toast.ollamaOfflineFallback, t.toast.visionFallback]);
 
   // Global keyboard shortcuts (scoped strictly to the active module)
   useEffect(() => {
@@ -710,6 +742,23 @@ export default function App() {
               isRunning={plRunning}
               fallbackError={plFallback}
               examples={EXAMPLE_PROMPTS}
+              attachments={plAttachments}
+              strictness={plStrictness}
+              execMode={plExecMode}
+              sendImages={plSendImages}
+              onChangeAttachments={(next) => {
+                setPlAttachments(next);
+                if (next.length > 0 && !plStrictnessTouched.current) {
+                  // Default to relaxed guards when files carry the specs so short prompts aren't over-constrained
+                  setPlStrictness('relaxed');
+                }
+              }}
+              onChangeStrictness={(next) => {
+                plStrictnessTouched.current = true;
+                setPlStrictness(next);
+              }}
+              onChangeExecMode={setPlExecMode}
+              onChangeSendImages={setPlSendImages}
               onChangeText={(next) => {
                 setPlText(next);
                 setPlDirty(true);
@@ -734,6 +783,7 @@ export default function App() {
                 setPlFallback(null);
                 setPlDemoId(ex.id);
                 setPlDirty(false);
+                setPlAttachments([]);
               }}
               onRun={() => void runPromptLint()}
               onClear={() => {
@@ -745,6 +795,7 @@ export default function App() {
                 setPlFallback(null);
                 setPlDemoId(null);
                 setPlDirty(false);
+                setPlAttachments([]);
               }}
               onSendToCleaner={sendToCleaner}
               onSwitchLanguage={(next: Language) => setLang(next)}

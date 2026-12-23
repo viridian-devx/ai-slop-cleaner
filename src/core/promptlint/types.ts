@@ -2,6 +2,32 @@
 
 export type Scenario = 'general' | 'coding' | 'agent' | 'analysis' | 'writing' | 'academic';
 
+export type ConstraintStrictness = 'relaxed' | 'balanced' | 'strict';
+
+export type AttachmentExecMode = 'confirm_first' | 'direct';
+
+export type AttachmentKind = 'pdf' | 'word' | 'image' | 'text';
+
+export type AttachmentRole = 'spec' | 'data' | 'reference' | 'draft' | 'template' | 'screenshot';
+
+export type AttachmentStatus = 'ready' | 'scanned_pdf' | 'image_only' | 'error';
+
+export interface PromptAttachment {
+  id: string;
+  name: string;
+  kind: AttachmentKind;
+  role: AttachmentRole;
+  sizeBytes: number;
+  status: AttachmentStatus;
+  extractedText: string;
+  charCount: number;
+  pageCount?: number;
+  truncated?: boolean;
+  previewDataUrl?: string;
+  mimeType?: string;
+  error?: string;
+}
+
 export type IssueType =
   | 'vague_term'          // 模糊词 / Vague qualifiers
   | 'redundant_fluff'     // 冗余废话 / Redundant persona & filler
@@ -49,6 +75,9 @@ export interface DiagnosisResult {
   detected_inputs?: string[];  // 识别到的输入类型标签
   detected_outputs?: string[]; // 识别到的输出形态标签
   requirements?: RequirementAnalysis; // 原生结构化需求分析
+  suggested_constraints?: string[];   // 可选附加约束（默认不塞进正文，由用户按需勾选）
+  constraint_strictness?: ConstraintStrictness;
+  attachment_exec_mode?: AttachmentExecMode;
 }
 
 export interface ApiConfig {

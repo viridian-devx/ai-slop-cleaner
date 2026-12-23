@@ -2,7 +2,7 @@
 import { extractPromptSlots } from './intent';
 import { detectIoProfile } from './ioCatalog';
 import { maskProtectedSpans } from './mask';
-import type { IssueType, Locale, LocalHint, Scenario } from './types';
+import type { ConstraintStrictness, IssueType, Locale, LocalHint, Scenario } from './types';
 
 interface RegexRule {
   id: string;
@@ -563,7 +563,10 @@ export function runLocalLint(
   input: string,
   scenario: Scenario = 'general',
   uiLocale: Locale = 'zh',
+  options?: { hasAttachments?: boolean; strictness?: ConstraintStrictness },
 ): LocalHint[] {
+  const hasAttachments = Boolean(options?.hasAttachments);
+  const strictness: ConstraintStrictness = options?.strictness ?? 'balanced';
   const text = input.trim();
   if (!text) return [];
 
@@ -644,8 +647,8 @@ export function runLocalLint(
   const isCreativeIntent =
     detectedSlots?.intent === 'prose' || detectedSlots?.intent === 'story';
 
-  // 3. Structural missing-format check
-  if (text.length >= 10 && !FORMAT_HINT_REGEX.test(scanText)) {
+  // 3. Structural missing-format check (skip when attachments carry the spec or in relaxed mode)
+  if (!hasAttachments && strictness !== 'relaxed' && text.length >= 10 && !FORMAT_HINT_REGEX.test(scanText)) {
     hints.push({
       id: 'missing-format-global',
       ruleId: 'missing-format-global',
@@ -673,8 +676,8 @@ export function runLocalLint(
     });
   }
 
-  // 4. Structural missing-constraint check
-  if (text.length >= 10 && !CONSTRAINT_HINT_REGEX.test(scanText)) {
+  // 4. Structural missing-constraint check (skip when attachments carry rules or in relaxed mode)
+  if (!hasAttachments && strictness !== 'relaxed' && text.length >= 10 && !CONSTRAINT_HINT_REGEX.test(scanText)) {
     hints.push({
       id: 'missing-constraint-global',
       ruleId: 'missing-constraint-global',
@@ -703,7 +706,7 @@ export function runLocalLint(
   }
 
   // 5. Missing audience hint for writing tasks
-  if (scenario === 'writing' && text.length >= 16 && !AUDIENCE_HINT_REGEX.test(scanText)) {
+  if (!hasAttachments && strictness !== 'relaxed' && scenario === 'writing' && text.length >= 16 && !AUDIENCE_HINT_REGEX.test(scanText)) {
     hints.push({
       id: 'missing-audience-global',
       ruleId: 'missing-audience-global',
@@ -809,8 +812,8 @@ export function runLocalLint(
   }
 
   // 9. Universal missing core task slots + rich I/O gap detection
-  const ioProfile = detectIoProfile(text, scenario, detectedSlots?.intent ?? 'general', promptLocale);
-  if (detectedSlots) {
+  const ioProfile = detectIoProfile(text, scenario, detectedSlots?.intent ?? 'general', promptLocale, { hasAttachments });
+  if (detectedSlots && !hasAttachments && strictness !== 'relaxed') {
     for (let idx = 0; idx < detectedSlots.missingSlots.length; idx++) {
       const slot = detectedSlots.missingSlots[idx];
       hints.push({
@@ -1112,7 +1115,7 @@ export function runLocalLint(
     /(?:写|总结|概括|压成|翻译|分析|检查|排查|改写|润色|重构|对比|比较|生成|解释|说明|修复|评估|列出|列\s*\d+|推荐|策划|提取|筛选|回答|起草|优化|设计|write|summarize|translate|analyze|inspect|debug|fix|explain|compare|generate|draft|list|review|build|create|rewrite|extract|plan|answer|audit)/i.test(
       conflictScan,
     );
-  if (isTruncated || (text.length <= 45 && hasConstraintWord && !hasTaskVerb)) {
+  if (!hasAttachments && (isTruncated || (text.length <= 45 && hasConstraintWord && !hasTaskVerb))) {
     hints.push({
       id: 'incomplete-prompt',
       ruleId: 'incomplete-prompt',
@@ -1136,7 +1139,12 @@ export function runLocalLint(
 /**
  * Computes a deterministic clarity score (0-100) from local lint hints.
  */
-export function computeLocalScore(input: string, hints: LocalHint[]): number {
+export function computeLocalScore(
+  input: string,
+  hints: LocalHint[],
+  options?: { hasAttachments?: boolean },
+): number {
+  const hasAttachments = Boolean(options?.hasAttachments);
   const text = input.trim();
   if (!text) return 0;
 
@@ -1156,8 +1164,9 @@ export function computeLocalScore(input: string, hints: LocalHint[]): number {
   const scanText = maskProtectedSpans(text);
   if (FORMAT_HINT_REGEX.test(scanText)) score += 3;
   if (CONSTRAINT_HINT_REGEX.test(scanText)) score += 3;
+  if (hasAttachments) score += 2;
   if (text.includes('\n')) score += 2;
-  if (text.length < 12) score -= 18;
+  if (text.length < 12 && !hasAttachments) score -= 18;
   if (hints.some((h) => h.type === 'conflict')) score = Math.min(score, 60);
   if (hints.some((h) => h.ruleId === 'incomplete-prompt')) score = Math.min(score, 48);
 

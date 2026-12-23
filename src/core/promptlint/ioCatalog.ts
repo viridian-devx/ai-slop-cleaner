@@ -529,7 +529,9 @@ export function detectIoProfile(
   scenario: Scenario,
   intent: UniversalIntent,
   locale: Locale,
+  options?: { hasAttachments?: boolean },
 ): DetectedIoProfile {
+  const hasAttachments = Boolean(options?.hasAttachments);
   const text = rawText.trim();
   const masked = maskProtectedSpans(text);
   const placeholders = extractPlaceholders(text);
@@ -548,12 +550,13 @@ export function detectIoProfile(
     /[：:]\s*[\s\S]{18,}/.test(text) ||
     text.length >= 160 ||
     /“[^”]{16,}”|"[^"]{16,}"/.test(text);
-  const hasConcreteInput = hasPastedBlock || inputs.some((i) => i.kind !== 'constraints_list');
+  const hasConcreteInput = hasAttachments || hasPastedBlock || inputs.some((i) => i.kind !== 'constraints_list');
   const expectsTransformInput = TRANSFORM_VERB_REGEX.test(masked);
   const isStatsTask = STATS_AGG_REGEX.test(text);
 
   // Flag missing input when user clearly asks to transform/aggregate source data with nothing attached
   const shortWithoutMaterial =
+    !hasAttachments &&
     text.length >= 8 &&
     (text.length < 100 || isStatsTask) &&
     expectsTransformInput &&

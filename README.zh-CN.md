@@ -28,7 +28,7 @@
 - **12 个内置双语演示样例**：三个模块各内置中/英文 2 个样例，打开即用。
 - **可撤销的偏移量红笔审稿视图（`redPen.ts`）**：在「去噪器」中点击红色删除线或墨绿替换词即可单处恢复 / 重新划删（纯偏移量切片，无错位风险），琥珀波浪线仅作批注，纯净正文、压缩比与事实保护条同步重算。
 - **共享事实保护条（`factGuard.ts`）**：同时挂载在「去噪器 / 降 AI 率 / 语法校对」三个人类阅读模块顶部，允许千分位逗号与空格等价，严格预警数值篡改、单位丢失与 URL 参数截断。
-- **Prompt Lint v1.2 深度区分**：冷色蓝图编译器（`data-tool="promptlint"`）与暖色红笔审稿台（`data-tool="slopclean"`）硬隔离，配备 4 项可执行度 Checklist、`↔` 冲突对抗卡（字数、跨单位时长、纯 JSON 混正文、中英文冲突、原文不变 vs 深度改写、禁举例 vs 要例子、仅据原文 vs 联网查新、禁编号 vs 变体编号、中途改口）、残缺指令封顶 `≤ 48`、`!isDirty` 双语 Demo 同步与可关闭的跨模块防误用横幅。
+- **Prompt Lint v1.2 深度区分**：冷色蓝图编译器（`data-tool="promptlint"`）与暖色红笔审稿台（`data-tool="slopclean"`）硬隔离，配备 4 项可执行度 Checklist、`↔` 冲突对抗卡、残缺指令封顶 `≤ 48`、**本地多文件读取（`pdfjs-dist` 解析 PDF、`mammoth` 解析 `.docx`、截图拖拽/`Ctrl+V` 贴图与视觉模型自动降级）** + **`A 先确认再做 / B 直接执行`** 开关、**约束克制度三档拨盘（`克制 / 均衡 / 严谨`）** 与独立「可选附加约束」面板、`!isDirty` 双语 Demo 同步与可关闭的跨模块防误用横幅。
 - **实用桌面工具**：自定义规则与白名单（支持 JSON 导入导出）、多配置方案与 Ollama 自动检测、仅当前会话保留 API Key、跨模块本地历史记录（FIFO 上限 50 条，可筛选/置顶）、`Ctrl/Cmd+K` 命令面板、`React.lazy` 懒加载拆包（零 `>500 kB` 警告）、按模块 `AbortController` 竞态防护、拖放导入及 Markdown/TXT 导出。
 
 ---
@@ -132,7 +132,7 @@
 ```bash
 npm install
 npm run dev          # 启动本地预览 http://localhost:1420
-npm test             # 运行 Layer 1 + Layer 2 测试（19 个文件，197 条用例）
+npm test             # 运行 Layer 1 + Layer 2 测试（20 个文件，204 条用例）
 npm run test:e2e     # 运行 Layer 3 Playwright 冒烟测试（3 条，复用本机 Chrome）
 npm run lint         # TypeScript 类型检查
 npm run build        # 构建生产产物（零 >500 kB chunk 警告）
